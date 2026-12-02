@@ -81,7 +81,8 @@ def test_write_header_marks_files(tmp_path, monkeypatch):
 def test_shared_tasks_render():
     files = gen_groups.render_shared_tasks(DATA)
     assert sorted(files) == sorted(
-        ["tasks/install_ppg%d%s.yml" % (m, s) for m in range(14, 20) for s in ("", "_tools")])
+        ["tasks/install_ppg%d%s.yml" % (m, s) for m in range(14, 20)
+         for s in ("", "_tools", "_extensions")])
     base18 = files["tasks/install_ppg18.yml"]
     assert "percona-postgresql-common-dev" in base18
     assert "Determine required PostgreSQL dev package" not in base18
@@ -113,6 +114,51 @@ def test_shared_tasks_render():
     assert "version('19.0', '>='" in files["tasks/install_ppg19_tools.yml"]
     for content in files.values():
         yaml.safe_load(content)
+
+
+def test_extension_tasks_render():
+    """install_ppg<major>_extensions.yml: the extension packages of the tools
+    install only, for the new side of a major upgrade -- gated on the version
+    being upgraded to, without the services, configs and restarts."""
+    files = gen_groups.render_shared_tasks(DATA)
+    ext19 = files["tasks/install_ppg19_extensions.yml"]
+    for pkg in ("percona-pgaudit19", "percona-pg_repack19", "percona-pg_stat_monitor19",
+                "percona-pgaudit19_set_user", "percona-pgvector_19", "percona-pg_tde19",
+                "percona-credcheck19", "percona-pg_cron_19", "percona-pgpool-II-pg19-extensions",
+                "percona-postgis-tiger-geocoder19", "percona-postgresql-19-postgis-tiger-geocoder"):
+        assert pkg in ext19, pkg
+    assert 'postgis_rhel_package_name_prefix: "percona-postgis37_19"' in ext19
+    assert "pg_version_to_install" not in ext19
+    assert "upgrade_to_pg_version | string is version('19.0', '>='" in ext19
+    for absent in ("patroni", "pgbackrest", "pgbouncer", "pgbadger", "wal2json", "pg_gather",
+                   "shared_preload_libraries", "pg_hba", "start_postgres_with_diagnostics",
+                   "etcd", "haproxy"):
+        assert absent not in ext19, absent
+    ext14 = files["tasks/install_ppg14_extensions.yml"]
+    assert "percona-pg_tde14" not in ext14  # pg_tde from 17
+    assert "percona-postgis35_14" in ext14
+    # the full tools install is unchanged: it still gates on its own version
+    assert "pg_version_to_install | string is version('19.0', '>='" in files["tasks/install_ppg19_tools.yml"]
+
+
+def test_major_upgrade_carries_extensions():
+    """The major-upgrade groups seed every extension before pg_upgrade,
+    install the new major's extension packages and preload list, and update
+    the extensions afterwards (tests_ppg/test_upgrade_extensions.py)."""
+    for instance in ("pg-15", "pg-16", "pg-17", "pg-18", "pg-19", "psp-16"):
+        major = DATA["instances"][instance]["major"]
+        main = gen_groups.render_group(DATA, instance, "major-upgrade")["tasks/main.yml"]
+        seed = main.index("tasks/seed_upgrade_extensions.yml")
+        install = main.index("tasks/install_ppg%d_extensions.yml" % major)
+        preload = main.index("Carry shared_preload_libraries over to the new cluster")
+        upgrade = main.index("- name: Execute pg_upgrade RHEL")
+        update = main.index("tasks/update_upgraded_extensions.yml")
+        assert seed < install < preload < upgrade < update, instance
+        removed = '["adminpack", "old_snapshot"]' if major == 17 else "[]"
+        assert "upgrade_ext_removed: %s" % removed in main, instance
+        assert 'upgrade_ext_excluded: ["pg_tde"]' in main
+        assert "Fail when pg_upgrade failed" in main
+        yaml.safe_load(main)
 
 
 def test_major_upgrade_from_defaults_track_the_from_major():

@@ -1,0 +1,31 @@
+---
+# After a major upgrade, with the new server running: update the extensions of
+# every database as a user does (files/upgrade_extensions/update.sql). Failures
+# do not stop the play: they go to /tmp/ppg_upgrade_ext_update.log as
+# "ppg-upgrade:" warnings, and ppg/tests/tests_ppg/test_upgrade_extensions.py
+# reports them together with the version checks.
+
+- name: Copy the extension update script
+  ansible.builtin.copy:
+    src: "{{ role_path }}/../../files/upgrade_extensions/update.sql"
+    dest: /tmp/ppg_upgrade_ext_update.sql
+    mode: "0644"
+
+- name: Update the extensions of every database
+  become_user: postgres
+  ansible.builtin.shell: |
+    set -o pipefail
+    : > /tmp/ppg_upgrade_ext_update.log
+    for db in $(psql -X -At -c "SELECT datname FROM pg_database WHERE datallowconn ORDER BY 1"); do
+      echo "== $db" >> /tmp/ppg_upgrade_ext_update.log
+      psql -X -qAt -d "$db" -f /tmp/ppg_upgrade_ext_update.sql >> /tmp/ppg_upgrade_ext_update.log 2>&1
+    done
+    cat /tmp/ppg_upgrade_ext_update.log
+  args:
+    executable: /bin/bash
+  register: __update_ext_result
+  changed_when: true
+
+- name: Report the extension updates
+  ansible.builtin.debug:
+    var: __update_ext_result.stdout_lines

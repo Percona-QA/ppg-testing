@@ -36,8 +36,10 @@ __pycache__/
 /ppg/psp-*/
 /tasks/install_ppg1[0-9].yml
 /tasks/install_ppg1[0-9]_tools.yml
+/tasks/install_ppg1[0-9]_extensions.yml
 /tasks/install_ppg2[0-9].yml
 /tasks/install_ppg2[0-9]_tools.yml
+/tasks/install_ppg2[0-9]_extensions.yml
 
 ### --- Default converge playbooks synthesized by tools/render.py (git add -f a custom one) ---
 */setup/playbooks/playbook.yml

@@ -11,6 +11,8 @@
 # An upgrade section may add skip_reason (e.g. upgrading from an end-of-life
 # major): the Jenkins upgrade job then skips that scenario, starting no machines,
 # and reports the reason. The scenario itself is still generated.
+# A major-upgrade section may add removed_extensions: extensions this major no
+# longer ships upstream, which the upgrade therefore does not seed.
 # The 'gates' lists are the End-play/fail guards at the top of tasks/main.yml:
 # action end_host/end_play/fail(+msg), distribution or family match,
 # os_version, pg version literal and compare op. Everything else is small
@@ -422,6 +424,9 @@ instances:
       remove_conflicting_dev: '17.5'
       dev_switch_cutoff: '17.4'
     major-upgrade:
+      # extensions dropped from PostgreSQL 17 upstream: not created before the
+      # upgrade, as pg_upgrade refuses them (tasks/seed_upgrade_extensions.yml)
+      removed_extensions: [adminpack, old_snapshot]
       default_from_version: ppg-16.16  # = pg-16 default_version, bump both
       gates:
       - name: End play on Ubuntu 26 and versions older than 16.14
