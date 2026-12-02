@@ -1,0 +1,49 @@
+# percona-pgadmin4 next to a Percona PostgreSQL server. pgAdmin reaches the
+# server by its service name (pg-primary); the tests reach pgAdmin on the
+# host's port PGADMIN_PORT.
+services:
+  pg-primary:
+    image: ${PG_IMAGE}
+    container_name: ${PG_CONTAINER_NAME:-ppg_server_primary}
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mysecretpassword}
+      PGDATA: /data/db
+      # UTF8: without a locale our PostgreSQL images create SQL_ASCII clusters,
+      # where pgAdmin's Create Database dialog (UTF8 from template1) fails.
+      # That is a PostgreSQL image issue, not pgAdmin's.
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=trust --encoding=UTF8 --locale=C.UTF-8"
+    volumes:
+      - pgdata:/data/db
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  pgadmin:
+    image: ${PGADMIN_IMAGE}
+    container_name: ${PGADMIN_CONTAINER_NAME:-ppg_pgadmin4}
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD}
+      # the PSQL Tool is off by default (pgAdmin's ENABLE_PSQL); users turn it on so
+      PGADMIN_CONFIG_ENABLE_PSQL: "True"
+    volumes:
+      # imported at the first start (the image's default location)
+      - ./servers.json:/pgadmin4/servers.json:ro
+      - pgadmin-data:/var/lib/pgadmin
+    ports:
+      - "${PGADMIN_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/misc/ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    depends_on:
+      pg-primary:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  pgadmin-data:

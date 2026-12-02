@@ -1,0 +1,45 @@
+---
+- name: Converge
+  hosts: all
+  become: true
+  become_method: sudo
+  # Set from the Jenkins job's parameters (docker-component-parallel)
+  vars:
+    # Image prefix (percona, perconalab, or an OBS registry path); stray
+    # whitespace and trailing "/" are dropped to keep image refs valid
+    DOCKER_REPOSITORY: "{{ lookup('env', 'REPOSITORY') | trim | regex_replace('/+$', '') | default('percona', true) }}"
+    # Prefix of the PostgreSQL server image, if not REPOSITORY: on OBS the
+    # pgAdmin image and the server images are in different projects.
+    SERVER_REPOSITORY: "{{ (lookup('env', 'SERVER_REPOSITORY') | trim | regex_replace('/+$', '')) or DOCKER_REPOSITORY }}"
+    PG_SERVER_VERSION: "{{ lookup('env', 'SERVER_VERSION') | default('18.3', true) }}"
+    PG_IMAGE_TAG: "{{ lookup('env', 'DOCKER_SERVER_TAG') | default('18', true) }}"
+    PG_MAJOR: "{{ (PG_SERVER_VERSION | regex_search('^[0-9]+')) | default('18', true) }}"
+    PGADMIN_COMPONENT_VERSION: "{{ lookup('env', 'COMPONENT_VERSION') | default('9.17', true) }}"
+    PGADMIN_IMAGE_TAG: "{{ lookup('env', 'DOCKER_COMPONENT_TAG') | default('latest', true) }}"
+
+    postgres_password: "{{ lookup('env', 'POSTGRES_PASSWORD') | default('mysecretpassword', true) }}"
+    pgadmin_email: "{{ lookup('env', 'PGADMIN_DEFAULT_EMAIL') | default('qa@percona.com', true) }}"
+    pgadmin_password: "{{ lookup('env', 'PGADMIN_DEFAULT_PASSWORD') | default('QaPgAdmin-2026', true) }}"
+    pgadmin_port: "{{ lookup('env', 'PGADMIN_PORT') | default('8080', true) }}"
+
+    postgres_test_image: "{{ SERVER_REPOSITORY }}/percona-distribution-postgresql:{{ PG_IMAGE_TAG }}"
+    pgadmin_test_image: "{{ DOCKER_REPOSITORY }}/percona-pgadmin4:{{ PGADMIN_IMAGE_TAG }}"
+    postgres_container_name: "ppg_server_primary"
+    pgadmin_container_name: "ppg_pgadmin4"
+    # headless Chromium for the browser test (test_ui_loads_in_a_browser)
+    playwright_image: "{{ lookup('env', 'PLAYWRIGHT_IMAGE') | default('mcr.microsoft.com/playwright/python:v1.63.0-noble', true) }}"
+
+    # Red Hat ecosystem image labels (label tests)
+    ppg_label_name_pgadmin: "Percona pgAdmin 4"
+    ppg_label_maintainer: "Percona Development <info@percona.com>"
+    ppg_label_vendor: "Percona"
+  tasks:
+    - name: Display Docker image configuration
+      debug:
+        msg:
+          - "pgAdmin image: {{ pgadmin_test_image }} (pgAdmin {{ PGADMIN_COMPONENT_VERSION }})"
+          - "PostgreSQL image: {{ postgres_test_image }} (PostgreSQL {{ PG_SERVER_VERSION }})"
+      tags:
+        - always
+  roles:
+    - role: pgadmin4

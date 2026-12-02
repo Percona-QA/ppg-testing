@@ -1,0 +1,190 @@
+---
+# percona-pgadmin4 image tests: start the image next to a Percona PostgreSQL
+# server (docker compose) and run files/test_docker.py against both.
+
+- include_tasks:
+    file: "{{ role_path }}/../../tasks/check_docker_repository.yml"
+    apply:
+      tags: always
+  tags: always
+
+- name: Ensure required dependencies are installed (RHEL 10)
+  ansible.builtin.yum:
+    name:
+      - yum-utils
+      - device-mapper-persistent-data
+      - lvm2
+    state: present
+  when: ansible_os_family == "RedHat" and ansible_distribution_major_version == "10"
+
+- name: Install kernel-modules-extra on RHEL 10
+  dnf:
+    name: "kernel-modules-extra-{{ ansible_kernel }}"
+    state: present
+  when: ansible_os_family == "RedHat" and ansible_distribution_major_version == "10"
+
+- name: Ensure br_netfilter module is loaded (RHEL 10 only)
+  community.general.modprobe:
+    name: br_netfilter
+    state: present
+  when: ansible_os_family == "RedHat" and ansible_distribution_major_version == "10"
+
+- name: Install Docker/Docker Compose
+  include_tasks: docker_install.yml
+  tags: [prerequisites, install]
+
+- name: Create /tmp/docker_test
+  file:
+    path: /tmp/docker_test
+    state: directory
+    mode: '0755'
+  tags: [prepare, always]
+
+- name: Copy the compose file, servers.json and the tests
+  ansible.builtin.copy:
+    src: "{{ role_path }}/files/{{ item }}"
+    dest: "/tmp/docker_test/{{ item }}"
+    mode: '0644'   # servers.json must be readable by the image's UID 5050
+  loop:
+    - docker-compose.yml
+    - servers.json
+    - pgadmin_api.py
+    - test_docker.py
+    - ui_check.py
+  tags: [prepare, always]
+
+- name: Detect Docker Compose command
+  shell: |
+    if docker compose version &> /dev/null 2>&1; then
+      echo "docker compose"
+    elif command -v docker-compose &> /dev/null; then
+      echo "docker-compose"
+    else
+      echo "ERROR"
+    fi
+  register: docker_compose_cmd
+  changed_when: false
+  tags: [prepare, always]
+
+- name: Fail if Docker Compose is not available
+  fail:
+    msg: "Neither 'docker-compose' nor 'docker compose' is available."
+  when: docker_compose_cmd.stdout_lines[0] | default('ERROR') | trim == "ERROR"
+  tags: [prepare, always]
+
+- name: Set the environment shared by compose and the tests
+  set_fact:
+    docker_compose_command: "{{ docker_compose_cmd.stdout_lines[0] | trim }}"
+    pgadmin_env:
+      PG_IMAGE: "{{ postgres_test_image }}"
+      PGADMIN_IMAGE: "{{ pgadmin_test_image }}"
+      PG_CONTAINER_NAME: "{{ postgres_container_name }}"
+      PGADMIN_CONTAINER_NAME: "{{ pgadmin_container_name }}"
+      PG_HOST: pg-primary   # the server as pgAdmin sees it (compose service name)
+      POSTGRES_PASSWORD: "{{ postgres_password }}"
+      PGADMIN_DEFAULT_EMAIL: "{{ pgadmin_email }}"
+      PGADMIN_DEFAULT_PASSWORD: "{{ pgadmin_password }}"
+      PGADMIN_PORT: "{{ pgadmin_port }}"
+      SERVER_VERSION: "{{ PG_SERVER_VERSION }}"
+      COMPONENT_VERSION: "{{ PGADMIN_COMPONENT_VERSION }}"
+      PPG_LABEL_NAME_PGADMIN: "{{ ppg_label_name_pgadmin }}"
+      PPG_LABEL_MAINTAINER: "{{ ppg_label_maintainer }}"
+      PPG_LABEL_VENDOR: "{{ ppg_label_vendor }}"
+      PLAYWRIGHT_IMAGE: "{{ playwright_image }}"
+  tags: [prepare, always]
+
+- name: Remove the containers and volumes of an earlier run
+  # a server volume of another PG major would stop the new server from starting
+  ansible.builtin.shell: "{{ docker_compose_command }} -f docker-compose.yml down -v --remove-orphans"
+  args:
+    chdir: /tmp/docker_test
+  become: true
+  environment: "{{ pgadmin_env }}"
+  changed_when: false
+  tags: [prepare, always]
+
+- name: Pull the images (a tag already on the host may be an older build)
+  ansible.builtin.shell: "{{ docker_compose_command }} -f docker-compose.yml pull"
+  args:
+    chdir: /tmp/docker_test
+  become: true
+  environment: "{{ pgadmin_env }}"
+  tags: [prepare, always]
+
+- name: Start PostgreSQL and pgAdmin
+  ansible.builtin.shell: "{{ docker_compose_command }} -f docker-compose.yml up -d"
+  args:
+    chdir: /tmp/docker_test
+  become: true
+  environment: "{{ pgadmin_env }}"
+  tags: [prepare, always]
+
+- name: Wait for both containers to become healthy
+  ansible.builtin.shell: >-
+    docker inspect --format='{{ '{{' }} .State.Health.Status {{ '}}' }}' "{{ item }}"
+  register: health
+  until: health.stdout == "healthy"
+  retries: 60
+  delay: 3
+  become: true
+  changed_when: false
+  ignore_errors: true
+  loop:
+    - "{{ postgres_container_name }}"
+    - "{{ pgadmin_container_name }}"
+  tags: [prepare, always]
+
+- name: Dump docker container logs if a container never became healthy
+  include_tasks: "{{ role_path }}/../../tasks/dump_docker_logs.yml"
+  when: health is failed
+  tags: [prepare, always]
+
+- name: Fail if a container never became healthy
+  fail:
+    msg: "A container did not become healthy - see the docker logs above"
+  when: health is failed
+  tags: [prepare, always]
+
+- name: Install python3-venv on Debian/Ubuntu
+  apt:
+    name: python3-venv
+    state: present
+    update_cache: yes
+  become: true
+  when: ansible_os_family == "Debian"
+  tags: [execute, always]
+
+- name: Create the test virtual environment
+  ansible.builtin.shell: |
+    python3 -m venv validation
+    validation/bin/pip install -q pytest docker requests "python-socketio[client]"
+  args:
+    chdir: /tmp/docker_test
+    executable: /bin/bash
+  become: true
+  tags: [execute, always]
+
+- name: Run the pgAdmin image tests
+  ansible.builtin.shell: validation/bin/pytest test_docker.py -vv -rpfs
+  args:
+    chdir: /tmp/docker_test
+    executable: /bin/bash
+  become: true
+  environment: "{{ pgadmin_env }}"
+  register: results
+  ignore_errors: true
+  tags: [execute, always]
+
+- debug: var=results.stdout_lines
+  tags: [execute, always]
+
+- name: Dump docker container logs if the tests failed
+  include_tasks: "{{ role_path }}/../../tasks/dump_docker_logs.yml"
+  when: results is failed
+  tags: [execute, always]
+
+- name: Fail the playbook if the tests failed
+  fail:
+    msg: "pgAdmin image tests failed (exit {{ results.rc | default('unknown') }}) - see the output above"
+  when: results is failed
+  tags: [execute, always]
