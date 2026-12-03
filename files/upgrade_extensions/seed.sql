@@ -5,7 +5,8 @@
 --
 -- psql variables: skip_removed (comma-separated extensions the new major no
 -- longer ships upstream), skip_excluded (left to their own upgrade tests),
--- to_major.
+-- skip_known ("name|reason;..." of extensions an open bug keeps from
+-- upgrading), to_major.
 
 \set ON_ERROR_STOP 1
 
@@ -18,6 +19,10 @@ FROM unnest(string_to_array(:'skip_removed', ',')) AS name WHERE name <> '';
 INSERT INTO ppg_upgrade_ext_skipped
 SELECT name, 'has its own upgrade tests'
 FROM unnest(string_to_array(:'skip_excluded', ',')) AS name WHERE name <> ''
+ON CONFLICT DO NOTHING;
+INSERT INTO ppg_upgrade_ext_skipped
+SELECT split_part(entry, '|', 1), 'known issue: ' || split_part(entry, '|', 2)
+FROM unnest(string_to_array(:'skip_known', ';')) AS entry WHERE entry <> ''
 ON CONFLICT DO NOTHING;
 
 DO $$

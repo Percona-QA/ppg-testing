@@ -61,7 +61,7 @@ def _not_created(host):
 
 
 # reasons seed.sql records for extensions left out on purpose
-_BY_DESIGN = ("removed from PostgreSQL ", "has its own upgrade tests")
+_BY_DESIGN = ("removed from PostgreSQL ", "has its own upgrade tests", "known issue: ")
 
 
 @pytest.mark.upgrade
@@ -177,3 +177,15 @@ def test_postgis_index_used_after_upgrade(ext_baseline, host):
         "SET enable_seqscan = off; EXPLAIN SELECT * FROM ppg_upgrade_places "
         "WHERE geom && ST_MakeEnvelope(0, 0, 10, 10, 4326)")
     assert "ppg_upgrade_places_geom" in plan, plan
+
+
+@pytest.mark.upgrade
+def test_known_issue_extensions_reported(ext_baseline, host):
+    """Extensions left out because of an open bug (versions.yml
+    known_issue_extensions) are not upgrade-tested: skip visibly, naming them,
+    so the run never looks fully green while the bug is open."""
+    rows = _rows(host, "SELECT extname, reason FROM ppg_upgrade_ext_skipped "
+                       "WHERE reason LIKE 'known issue: %' ORDER BY 1")
+    if rows:
+        pytest.skip("not upgrade-tested because of open bugs: " + "; ".join(
+            "%s (%s)" % (r["extname"], r["reason"][len("known issue: "):]) for r in rows))

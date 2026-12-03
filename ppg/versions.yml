@@ -12,7 +12,10 @@
 # major): the Jenkins upgrade job then skips that scenario, starting no machines,
 # and reports the reason. The scenario itself is still generated.
 # A major-upgrade section may add removed_extensions: extensions this major no
-# longer ships upstream, which the upgrade therefore does not seed.
+# longer ships upstream, which the upgrade therefore does not seed; and
+# known_issue_extensions: {extension: reason} for extensions an open bug keeps
+# from upgrading, so the rest of the upgrade is still tested (remove the entry
+# once the bug is fixed).
 # The 'gates' lists are the End-play/fail guards at the top of tasks/main.yml:
 # action end_host/end_play/fail(+msg), distribution or family match,
 # os_version, pg version literal and compare op. Everything else is small
@@ -542,6 +545,11 @@ instances:
       remove_conflicting_dev: '18.5'
       dev_switch_cutoff: '18.1'
     major-upgrade:
+      known_issue_extensions:
+        # PostGIS 3.5's library is address_standardizer-3.so; the PG 19 package
+        # names it address_standardizer.so, so pg_upgrade stops (ticket: TBD)
+        address_standardizer: "pg_upgrade stops: library address_standardizer-3 renamed to address_standardizer on PG 19 (ticket: TBD)"
+        address_standardizer_data_us: "needs address_standardizer (same bug)"
       default_from_version: ppg-18.7  # = pg-18 default_version, bump both
       remove_conflicting_dev: '18.5'
     install: {}

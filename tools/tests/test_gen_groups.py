@@ -157,6 +157,10 @@ def test_major_upgrade_carries_extensions():
         removed = '["adminpack", "old_snapshot"]' if major == 17 else "[]"
         assert "upgrade_ext_removed: %s" % removed in main, instance
         assert 'upgrade_ext_excluded: ["pg_tde"]' in main
+        known = DATA["instances"][instance]["major-upgrade"].get("known_issue_extensions", {})
+        assert "upgrade_ext_known_issues: " in main
+        for name in known:
+            assert '"%s":' % name in main, (instance, name)
         assert "Fail when pg_upgrade failed" in main
         yaml.safe_load(main)
 

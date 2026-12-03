@@ -11,6 +11,8 @@
 #   upgrade_ext_removed  - extensions the new major no longer ships upstream
 #                          (pg_upgrade refuses them by design): not created
 #   upgrade_ext_excluded - extensions with their own upgrade tests: not created
+#   upgrade_ext_known_issues - {extension: reason} an open bug keeps from
+#                          upgrading: not created, reported as known issues
 
 - name: Copy the extension seed script
   ansible.builtin.copy:
@@ -36,6 +38,8 @@
       - "skip_removed={{ upgrade_ext_removed | default([]) | join(',') }}"
       - -v
       - "skip_excluded={{ upgrade_ext_excluded | default([]) | join(',') }}"
+      - -v
+      - "skip_known={% for name, reason in (upgrade_ext_known_issues | default({})).items() %}{{ name }}|{{ reason }};{% endfor %}"
       - -v
       - "to_major={{ upgrade_to_pg_version.split('.')[0] }}"
       - -f
