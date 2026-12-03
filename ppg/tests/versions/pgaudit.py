@@ -70,5 +70,5 @@ pgaudit = {
     "ppg-17.12": {"version": "17.1"},
     "ppg-18.6": {"version": "18.0"},
     "ppg-18.7": {"version": "18.0"},
-    "ppg-19.0": {"version": "19beta4"},
+    "ppg-19.0": {"version": "19.0"},
 }
