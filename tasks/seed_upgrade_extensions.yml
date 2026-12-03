@@ -1,7 +1,7 @@
 ---
 # Before a major upgrade, with the FROM server running: create every extension
-# the FROM release offers in a database of its own (ppg_upgrade_ext) and load
-# PostGIS test data (files/upgrade_extensions/seed.sql). A user's database has
+# the FROM release offers in a database of its own (ppg_upgrade_ext,
+# files/upgrade_extensions/seed.sql). A user's database has
 # extensions in it, and pg_upgrade, the new major's packages and
 # ALTER EXTENSION ... UPDATE all have to carry them over; a database without
 # any (as before) proves none of that. The tests in
@@ -25,7 +25,7 @@
   ansible.builtin.command:
     argv: [psql, -X, -v, ON_ERROR_STOP=1, -c, "DROP DATABASE IF EXISTS ppg_upgrade_ext", -c, "CREATE DATABASE ppg_upgrade_ext"]
 
-- name: Create every available extension and the PostGIS test data
+- name: Create every available extension
   become_user: postgres
   ansible.builtin.command:
     argv:
