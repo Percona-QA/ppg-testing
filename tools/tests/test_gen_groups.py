@@ -162,6 +162,7 @@ def test_major_upgrade_carries_extensions():
         for name in known:
             assert '"%s":' % name in main, (instance, name)
         assert "Fail when pg_upgrade failed" in main
+        assert 'upgrade_ext_recreate: ["pgaudit"]' in main
         yaml.safe_load(main)
 
 

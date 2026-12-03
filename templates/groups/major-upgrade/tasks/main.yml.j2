@@ -669,6 +669,11 @@
 
 - name: Update the extensions after the upgrade
   include_tasks: ../../../../tasks/update_upgraded_extensions.yml
+  vars:
+    # pgaudit ships update scripts only within a PostgreSQL major (18.0 to
+    # 18.1); after a major upgrade its upstream says to drop and create it
+    # again (pgaudit/pgaudit#191, #125). It keeps no state of its own.
+    upgrade_ext_recreate: ["pgaudit"]
 
 - debug: var=results.stdout_lines
 {# ppg 18 ships no percona-pg-telemetry package #}

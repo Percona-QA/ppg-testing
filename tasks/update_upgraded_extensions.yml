@@ -4,6 +4,10 @@
 # do not stop the play: they go to /tmp/ppg_upgrade_ext_update.log as
 # "ppg-upgrade:" warnings, and ppg/tests/tests_ppg/test_upgrade_extensions.py
 # reports them together with the version checks.
+#
+# Variables:
+#   upgrade_ext_recreate - extensions to drop and create again instead of
+#                          updating (no update scripts across majors upstream)
 
 - name: Copy the extension update script
   ansible.builtin.copy:
@@ -18,11 +22,13 @@
     : > /tmp/ppg_upgrade_ext_update.log
     for db in $(psql -X -At -c "SELECT datname FROM pg_database WHERE datallowconn ORDER BY 1"); do
       echo "== $db" >> /tmp/ppg_upgrade_ext_update.log
-      psql -X -qAt -d "$db" -f /tmp/ppg_upgrade_ext_update.sql >> /tmp/ppg_upgrade_ext_update.log 2>&1
+      psql -X -qAt -d "$db" -v "recreate=$RECREATE" -f /tmp/ppg_upgrade_ext_update.sql >> /tmp/ppg_upgrade_ext_update.log 2>&1
     done
     cat /tmp/ppg_upgrade_ext_update.log
   args:
     executable: /bin/bash
+  environment:
+    RECREATE: "{{ upgrade_ext_recreate | default([]) | join(',') }}"
   register: __update_ext_result
   changed_when: true
 
