@@ -1,4 +1,6 @@
 ---
+<% set vv = version_var | default('pg_version_to_install') %>
+<% set extensions_only = extensions_only | default(false) %>
 <% if vars_gate is defined %>
   - name: Setting facts so that they will be persisted in the fact cache
     ansible.builtin.set_fact:
@@ -9,7 +11,7 @@
     ansible.builtin.set_fact:
       pgaudit_rhel_package_name: "percona-pgaudit<< major >>"
       postgis_rhel_package_name_prefix: "percona-postgis<< postgis_pkg | default('35') >>_<< major >>"
-    when: (pg_version_to_install | string is version('<< vars_gate >>', '>=', strict=True))
+    when: (<< vv >> | string is version('<< vars_gate >>', '>=', strict=True))
 <% else %>
   - name: Setting facts so that they will be persisted in the fact cache
     ansible.builtin.set_fact:
@@ -23,6 +25,7 @@
   - debug:
       msg: "Value of postgis_rhel_package_name_prefix is : {{ postgis_rhel_package_name_prefix }}"
 
+<% if not extensions_only %>
   - name: Install additional tools for pgbackrest test Debian
     apt:
       name: "{{ packages }}"
@@ -67,6 +70,7 @@
           lz4
         {% endif %}
     when: ansible_os_family == "Debian"
+<% endif %>
 
   - name: Install pgaudit Debian
     apt:
@@ -86,6 +90,7 @@
       update_cache: yes
     when: ansible_os_family == "RedHat"
 
+<% if not extensions_only %>
   - name: Install pgbackrest Debian
     apt:
       name: "{{ packages }}"
@@ -169,6 +174,7 @@
       svc_name: postgresql
       svc_state: restarted
     when: ansible_os_family == "Debian"
+<% endif %>
 
   - name: Install pgrepack Debian
     apt:
@@ -188,6 +194,7 @@
       update_cache: yes
     when: ansible_os_family == "RedHat"
 
+<% if not extensions_only %>
   # --- Patroni/etcd/haproxy HA sandbox -------------------------------------
   # This role also runs a plain, standalone PostgreSQL instance (initdb'd
   # and started earlier in this role's tasks/main.yml) that dozens of
@@ -237,6 +244,7 @@
         - percona-patroni
         - percona-patroni-doc
     when: ansible_os_family == "Debian"
+<% endif %>
 
   - name: Install pg-stat-monitor RHEL
     yum:
@@ -260,6 +268,7 @@
         - percona-pg-stat-monitor<< major >>-dbgsym
     when: ansible_os_family == "Debian"
 
+<% if not extensions_only %>
   - name: Install pgbadger RHEL
     yum:
       name: percona-pgbadger
@@ -294,6 +303,7 @@
     environment:
       PATH: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
     when: ansible_os_family == "RedHat" and ansible_distribution_major_version == "9"
+<% endif %>
 
   - name: Install percona-pgaudit<< major >>_set_user RHEL
     yum:
@@ -313,6 +323,7 @@
         - percona-pgaudit<< major >>-set-user-dbgsym
     when: ansible_os_family == "Debian"
 
+<% if not extensions_only %>
   - name: Install percona-pgbouncer RHEL
     yum:
       name: percona-pgbouncer
@@ -330,6 +341,7 @@
         - percona-pgbouncer
         - percona-pgbouncer-dbgsym
     when: ansible_os_family == "Debian"
+<% endif %>
 
   - name: Install percona-pgpool RHEL
     yum:
@@ -341,7 +353,7 @@
         - percona-pgpool-II-pg<< major >>
         - percona-pgpool-II-pg<< major >>-extensions
 <% if pgpool_low_gate is defined %>
-    when: (ansible_os_family == "RedHat" and pg_version_to_install | string is version('<< pgpool_low_gate >>', '>=', strict=True))
+    when: (ansible_os_family == "RedHat" and << vv >> | string is version('<< pgpool_low_gate >>', '>=', strict=True))
 <% else %>
     when: ansible_os_family == "RedHat"
 <% endif %>
@@ -358,9 +370,9 @@
     when: >
       ansible_os_family == "Debian" and
 <% if pgpool_low_gate is defined %>
-      pg_version_to_install | string is version('<< pgpool_low_gate >>', '>=', strict=True) and
+      << vv >> | string is version('<< pgpool_low_gate >>', '>=', strict=True) and
 <% endif %>
-      pg_version_to_install | string is version('<< pgpool_switch >>', '<', strict=True)
+      << vv >> | string is version('<< pgpool_switch >>', '<', strict=True)
 
   - name: Install percona-pgpool Debian (libpgpoolpcp3 for >= << pgpool_switch >>)
     apt:
@@ -373,7 +385,7 @@
         - libpgpoolpcp3
     when: >
       ansible_os_family == "Debian" and
-      pg_version_to_install | string is version('<< pgpool_switch >>', '>=', strict=True)
+      << vv >> | string is version('<< pgpool_switch >>', '>=', strict=True)
 
   - name: Enable llvm-toolset for RHEL8 to install PostGIS
     become: true
@@ -405,7 +417,7 @@
       - percona-postgis-tiger-geocoder<< major >>
 <% endif %>
 <% if postgis_gate is defined %>
-    when: (ansible_os_family == "RedHat" and pg_version_to_install | string is version('<< postgis_gate >>', '>=', strict=True))
+    when: (ansible_os_family == "RedHat" and << vv >> | string is version('<< postgis_gate >>', '>=', strict=True))
 <% else %>
     when: ansible_os_family == "RedHat"
 <% endif %>
@@ -429,11 +441,12 @@
         - percona-postgresql-<< major >>-postgis-tiger-geocoder
 <% endif %>
 <% if postgis_gate is defined %>
-    when: (ansible_os_family == "Debian" and pg_version_to_install | string is version('<< postgis_gate >>', '>=', strict=True))
+    when: (ansible_os_family == "Debian" and << vv >> | string is version('<< postgis_gate >>', '>=', strict=True))
 <% else %>
     when: ansible_os_family == "Debian"
 <% endif %>
 
+<% if not extensions_only %>
   - name: Install percona-wal2json<< major >> RHEL
     yum:
       name: percona-wal2json<< major >>
@@ -458,7 +471,7 @@
       state: latest
       update_cache: yes
 <% if gather_gate is defined %>
-    when: (ansible_os_family == "RedHat" and pg_version_to_install | string is version('<< gather_gate >>', '>=', strict=True))
+    when: (ansible_os_family == "RedHat" and << vv >> | string is version('<< gather_gate >>', '>=', strict=True))
 <% else %>
     when: ansible_os_family == "RedHat"
 <% endif %>
@@ -472,9 +485,10 @@
       packages:
         - percona-pg-gather
 <% if gather_gate is defined %>
-    when: (ansible_os_family == "Debian" and pg_version_to_install | string is version('<< gather_gate >>', '>=', strict=True))
+    when: (ansible_os_family == "Debian" and << vv >> | string is version('<< gather_gate >>', '>=', strict=True))
 <% else %>
     when: ansible_os_family == "Debian"
+<% endif %>
 <% endif %>
 
   - name: Install pgvector packages RHEL
@@ -489,7 +503,7 @@
       - percona-pgvector_<< major >>-debugsource
       - percona-pgvector_<< major >>-llvmjit
 <% if pgvector_gate is defined %>
-    when: (ansible_os_family == "RedHat" and pg_version_to_install | string is version('<< pgvector_gate >>', '>=', strict=True))
+    when: (ansible_os_family == "RedHat" and << vv >> | string is version('<< pgvector_gate >>', '>=', strict=True))
 <% else %>
     when: ansible_os_family == "RedHat"
 <% endif %>
@@ -503,7 +517,7 @@
       packages:
       - percona-postgresql-<< major >>-pgvector
 <% if pgvector_gate is defined %>
-    when: (ansible_os_family == "Debian" and pg_version_to_install | string is version('<< pgvector_gate >>', '>=', strict=True))
+    when: (ansible_os_family == "Debian" and << vv >> | string is version('<< pgvector_gate >>', '>=', strict=True))
 <% else %>
     when: ansible_os_family == "Debian"
 <% endif %>
@@ -521,7 +535,7 @@
       - percona-pg_tde<< major >>-debugsource
       - percona-pg_tde<< major >>-debuginfo
 <% if tde_gate is defined %>
-    when: (ansible_os_family == "RedHat" and pg_version_to_install | string is version('<< tde_gate >>', '>=', strict=True))
+    when: (ansible_os_family == "RedHat" and << vv >> | string is version('<< tde_gate >>', '>=', strict=True))
 <% else %>
     when: ansible_os_family == "RedHat"
 <% endif %>
@@ -537,7 +551,7 @@
       - percona-pg-tde<< major >>-client
       - percona-pg-tde<< major >>-dbgsym
 <% if tde_gate is defined %>
-    when: (ansible_os_family == "Debian" and pg_version_to_install | string is version('<< tde_gate >>', '>=', strict=True))
+    when: (ansible_os_family == "Debian" and << vv >> | string is version('<< tde_gate >>', '>=', strict=True))
 <% else %>
     when: ansible_os_family == "Debian"
 <% endif %>
@@ -552,7 +566,7 @@
     vars:
       packages:
       - percona-pg_oidc_validator<< major >>
-    when: (ansible_os_family == "RedHat" and pg_version_to_install | string is version('<< oidc_gate | default(major ~ ".2") >>', '>=', strict=True))
+    when: (ansible_os_family == "RedHat" and << vv >> | string is version('<< oidc_gate | default(major ~ ".2") >>', '>=', strict=True))
 
   - name: Install pg_oidc_validator packages Debian
     apt:
@@ -562,7 +576,7 @@
     vars:
       packages:
       - percona-pg-oidc-validator<< major >>
-    when: (ansible_os_family == "Debian" and pg_version_to_install | string is version('<< oidc_gate | default(major ~ ".2") >>', '>=', strict=True))
+    when: (ansible_os_family == "Debian" and << vv >> | string is version('<< oidc_gate | default(major ~ ".2") >>', '>=', strict=True))
 
 <% endif %>
 <% if credcheck_gate is defined %>
@@ -575,7 +589,7 @@
       packages:
       - percona-credcheck<< major >>
       - percona-credcheck<< major >>-llvmjit
-    when: (ansible_os_family == "RedHat" and pg_version_to_install | string is version('<< credcheck_gate >>', '>=', strict=True))
+    when: (ansible_os_family == "RedHat" and << vv >> | string is version('<< credcheck_gate >>', '>=', strict=True))
 
   - name: Install credcheck packages Debian
     apt:
@@ -585,7 +599,7 @@
     vars:
       packages:
       - percona-postgresql-<< major >>-credcheck
-    when: (ansible_os_family == "Debian" and pg_version_to_install | string is version('<< credcheck_gate >>', '>=', strict=True))
+    when: (ansible_os_family == "Debian" and << vv >> | string is version('<< credcheck_gate >>', '>=', strict=True))
 
 <% endif %>
   - name: Install pg_cron packages RHEL
@@ -598,7 +612,7 @@
       - percona-pg_cron_<< major >>
     when:
       - ansible_os_family == "RedHat"
-      - pg_version_to_install | string is version('<< cron_gate >>', '>', strict=True)
+      - << vv >> | string is version('<< cron_gate >>', '>', strict=True)
 
   - name: Install pg_cron packages Debian
     apt:
@@ -610,8 +624,9 @@
       - percona-postgresql-<< major >>-cron
     when:
       - ansible_os_family == "Debian"
-      - pg_version_to_install | string is version('<< cron_gate >>', '>', strict=True)
+      - << vv >> | string is version('<< cron_gate >>', '>', strict=True)
 
+<% if not extensions_only %>
   - name: Configure shared_preload_libraries
     vars:
 <% if major >= 18 %>
@@ -622,11 +637,11 @@
         {{
           base_extensions
           + (['pg_cron'] if (
-              pg_version_to_install | string is version('<< cron_gate >>', '>', strict=True)
+              << vv >> | string is version('<< cron_gate >>', '>', strict=True)
             ) else [])
 <% if credcheck_gate is defined %>
           + (['credcheck'] if (
-              pg_version_to_install | string is version('<< credcheck_gate >>', '>=', strict=True)
+              << vv >> | string is version('<< credcheck_gate >>', '>=', strict=True)
             ) else [])
 <% endif %>
         }}
@@ -647,7 +662,7 @@
       block: |
         oauth_validator_libraries = 'pg_oidc_validator'
         pg_oidc_validator.authn_field = 'sub'
-    when: (ansible_os_family in ["Debian", "RedHat"] and pg_version_to_install | string is version('<< oidc_gate | default(major ~ ".2") >>', '>=', strict=True))
+    when: (ansible_os_family in ["Debian", "RedHat"] and << vv >> | string is version('<< oidc_gate | default(major ~ ".2") >>', '>=', strict=True))
 
 <% endif %>  - name: Remove pg_hba.conf debian
     file:
@@ -697,7 +712,7 @@
       state: present
     when:
       - ansible_os_family == "RedHat"
-      - pg_version_to_install | string is version('<< oidc_gate | default(major ~ ".2") >>', '>=', strict=True)
+      - << vv >> | string is version('<< oidc_gate | default(major ~ ".2") >>', '>=', strict=True)
 
   - name: Add OIDC entry to pg_hba.conf Debian
     lineinfile:
@@ -706,7 +721,7 @@
       state: present
     when:
       - ansible_os_family == "Debian"
-      - pg_version_to_install | string is version('<< oidc_gate | default(major ~ ".2") >>', '>=', strict=True)
+      - << vv >> | string is version('<< oidc_gate | default(major ~ ".2") >>', '>=', strict=True)
 
 <% endif %>  - name: Restart Postgres RHEL
     include_tasks: "{{ role_path }}/../../tasks/start_postgres_with_diagnostics.yml"
@@ -946,7 +961,7 @@
       svc_name: pgpool
       svc_state: started
 <% if pgpool_start_gate is defined %>
-    when: (ansible_os_family == "RedHat" and pg_version_to_install | string is version('<< pgpool_start_gate >>', '>=', strict=True))
+    when: (ansible_os_family == "RedHat" and << vv >> | string is version('<< pgpool_start_gate >>', '>=', strict=True))
 <% else %>
     when: ansible_os_family == "RedHat"
 <% endif %>
@@ -957,7 +972,7 @@
       svc_name: percona-pgpool2
       svc_state: started
 <% if pgpool_start_gate is defined %>
-    when: (ansible_os_family == "Debian" and pg_version_to_install | string is version('<< pgpool_start_gate >>', '>=', strict=True))
+    when: (ansible_os_family == "Debian" and << vv >> | string is version('<< pgpool_start_gate >>', '>=', strict=True))
 <% else %>
     when: ansible_os_family == "Debian"
 <% endif %>
@@ -972,3 +987,4 @@
   - name: Pause for 1 minutes
     ansible.builtin.pause:
       minutes: 1
+<% endif %>

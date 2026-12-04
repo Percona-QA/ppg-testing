@@ -1,0 +1,52 @@
+---
+# Before a major upgrade, with the FROM server running: create every extension
+# the FROM release offers in a database of its own (ppg_upgrade_ext,
+# files/upgrade_extensions/seed.sql). A user's database has
+# extensions in it, and pg_upgrade, the new major's packages and
+# ALTER EXTENSION ... UPDATE all have to carry them over; a database without
+# any (as before) proves none of that. The tests in
+# ppg/tests/tests_ppg/test_upgrade_extensions.py check them after the upgrade.
+#
+# Variables:
+#   upgrade_ext_removed  - extensions the new major no longer ships (dropped
+#                          upstream, or a package we no longer build for it;
+#                          pg_upgrade refuses them by design): not created
+#   upgrade_ext_excluded - extensions with their own upgrade tests: not created
+#   upgrade_ext_known_issues - {extension: reason} an open bug keeps from
+#                          upgrading: not created, reported as known issues
+
+- name: Copy the extension seed script
+  ansible.builtin.copy:
+    src: "{{ role_path }}/../../files/upgrade_extensions/seed.sql"
+    dest: /tmp/ppg_upgrade_ext_seed.sql
+    mode: "0644"
+
+- name: Create the database for the extension upgrade checks
+  become_user: postgres
+  ansible.builtin.command:
+    argv: [psql, -X, -v, ON_ERROR_STOP=1, -c, "DROP DATABASE IF EXISTS ppg_upgrade_ext", -c, "CREATE DATABASE ppg_upgrade_ext"]
+
+- name: Create every available extension
+  become_user: postgres
+  ansible.builtin.command:
+    argv:
+      - psql
+      - -X
+      - -qAt
+      - -d
+      - ppg_upgrade_ext
+      - -v
+      - "skip_removed={{ upgrade_ext_removed | default([]) | join(',') }}"
+      - -v
+      - "skip_excluded={{ upgrade_ext_excluded | default([]) | join(',') }}"
+      - -v
+      - "skip_known={% for name, reason in (upgrade_ext_known_issues | default({})).items() %}{{ name }}|{{ reason }};{% endfor %}"
+      - -v
+      - "to_major={{ upgrade_to_pg_version.split('.')[0] }}"
+      - -f
+      - /tmp/ppg_upgrade_ext_seed.sql
+  register: __seed_ext_result
+
+- name: Report the extensions seeded before the upgrade
+  ansible.builtin.debug:
+    var: __seed_ext_result.stdout_lines

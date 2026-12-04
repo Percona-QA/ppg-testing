@@ -132,6 +132,19 @@
 - name: Seed data-integrity baseline before upgrade
   include_tasks: ../../../../tasks/seed_data_integrity.yml
 
+# Every extension the FROM release offers, in a database of its own, so the
+# upgrade has to carry them over (checked by tests_ppg/test_upgrade_extensions.py).
+- name: Seed every available extension before upgrade
+  include_tasks: ../../../../tasks/seed_upgrade_extensions.yml
+  vars:
+    # not shipped for PostgreSQL {{ major }} (dropped upstream, or a package we no
+    # longer build for it): pg_upgrade refuses them by design
+    upgrade_ext_removed: {{ removed_extensions | default([]) | tojson }}
+    # open bugs (versions.yml known_issue_extensions): reported, not seeded
+    upgrade_ext_known_issues: {{ known_issue_extensions | default({}) | tojson }}
+    # tested by pg_tde/upgrade (needs its key setup)
+    upgrade_ext_excluded: ["pg_tde"]
+
 - name: Disable old repository
   command: percona-release disable {{ v }} from_repo_version {{ w }} {{ v }} repo {{ w }}
   vars:
@@ -364,6 +377,12 @@
   when: ansible_os_family == "Debian"
 
 {% endif %}
+# The new major's packages of every extension the FROM side has (the tools
+# install, extension packages only), as a user upgrading installs them:
+# pg_upgrade needs their libraries, ALTER EXTENSION ... UPDATE their scripts.
+- name: Install the PostgreSQL {{ major }} extension packages
+  include_tasks: ../../../../tasks/install_ppg{{ major }}_extensions.yml
+
 {% if major >= 18 %}
 - name: Initialize Percona PostgreSQL {{ major }} on RHEL
   ansible.builtin.command:
@@ -450,6 +469,36 @@
     minutes: 1
 {% endif %}
 
+# A user carries shared_preload_libraries over to the new cluster before
+# pg_upgrade: preload-only libraries such as pgaudit refuse to load otherwise,
+# and pg_upgrade loads every library the old databases use.
+- name: Read the old cluster's shared_preload_libraries (RHEL)
+  ansible.builtin.command: /usr/pgsql-{{ prev }}/bin/postgres -D /var/lib/pgsql/{{ prev }}/data -C shared_preload_libraries
+  become: true
+  become_user: postgres
+  register: old_preload_rhel
+  changed_when: false
+  when: ansible_os_family == "RedHat"
+
+- name: Read the old cluster's shared_preload_libraries (Debian)
+  ansible.builtin.command: /usr/lib/postgresql/{{ prev }}/bin/postgres -D /var/lib/postgresql/{{ prev }}/main -c config_file=/etc/postgresql/{{ prev }}/main/postgresql.conf -C shared_preload_libraries
+  become: true
+  become_user: postgres
+  register: old_preload_deb
+  changed_when: false
+  when: ansible_os_family == "Debian"
+
+- name: Remember the old cluster's shared_preload_libraries
+  ansible.builtin.set_fact:
+    upgrade_preload_libraries: "{{ v }} ((old_preload_rhel.stdout | default('')) ~ ',' ~ (old_preload_deb.stdout | default(''))).split(',') | map('trim') | select | unique | list {{ w }}"
+
+- name: Carry shared_preload_libraries over to the new cluster
+  lineinfile:
+    path: "{{ v }} '/etc/postgresql/{{ major }}/main/postgresql.conf' if ansible_os_family == 'Debian' else '/var/lib/pgsql/{{ major }}/data/postgresql.conf' {{ w }}"
+    regexp: '^#?shared_preload_libraries\s*='
+    line: "shared_preload_libraries = '{{ v }} upgrade_preload_libraries | join(', ') {{ w }}'"
+  when: upgrade_preload_libraries | length > 0
+
 # pg_upgrade needs the same data checksum setting on both clusters. initdb
 # enables checksums by default from PG 18, so an older cluster upgraded into
 # 18 or later has none. Make the old cluster match the new one: if the new
@@ -477,6 +526,8 @@
   become_user: postgres
   args:
     chdir: /tmp
+  register: pg_upgrade_rhel
+  failed_when: false
   when: ansible_os_family == "RedHat"
 
 - name: Execute pg_upgrade Deb
@@ -486,7 +537,31 @@
   become_user: postgres
   args:
     chdir: /tmp
+  register: pg_upgrade_deb
+  failed_when: false
   when: ansible_os_family == "Debian"
+
+# On failure, show pg_upgrade's own reports: a library missing on the new
+# side (loadable_libraries.txt) names the extension whose package is missing.
+- name: Show why pg_upgrade failed
+  # the report files pg_upgrade names in its output (they are kept on failure,
+  # in the new cluster's pg_upgrade_output.d), else the newest ones there
+  ansible.builtin.shell: |
+    files=$(printf '%s\n' "$PG_UPGRADE_OUT" | grep -oE '/[^ ]+\.txt' | sort -u)
+    [ -n "$files" ] || files=$(ls -t /var/lib/postgresql/{{ major }}/main/pg_upgrade_output.d/*/*.txt /var/lib/pgsql/{{ major }}/data/pg_upgrade_output.d/*/*.txt /tmp/pg_upgrade_output.d/*/*.txt 2>/dev/null | head -10)
+    for f in $files; do
+      echo "== $f"; cat "$f"
+    done
+  environment:
+    PG_UPGRADE_OUT: "{{ v }} (pg_upgrade_rhel.stdout | default('')) ~ (pg_upgrade_deb.stdout | default('')) {{ w }}"
+  register: pg_upgrade_reports
+  changed_when: false
+  when: (pg_upgrade_rhel.rc | default(0)) != 0 or (pg_upgrade_deb.rc | default(0)) != 0
+
+- name: Fail when pg_upgrade failed
+  ansible.builtin.fail:
+    msg: "{{ v }} ((pg_upgrade_rhel.stdout_lines | default([])) + (pg_upgrade_deb.stdout_lines | default([])) + pg_upgrade_reports.stdout_lines) | join('\n') {{ w }}"
+  when: (pg_upgrade_rhel.rc | default(0)) != 0 or (pg_upgrade_deb.rc | default(0)) != 0
 
 - name: Change postgresql {{ prev }} port in config Debian
   lineinfile:
@@ -521,26 +596,28 @@
   lineinfile:
     path: /etc/postgresql/{{ major }}/main/postgresql.conf
     regexp: '^#?shared_preload_libraries\s*='
-    line: shared_preload_libraries = 'pg_stat_monitor, pg_tde'
+    line: "shared_preload_libraries = '{{ v }} (upgrade_preload_libraries | default([]) + ['pg_stat_monitor', 'pg_tde']) | unique | join(', ') {{ w }}'"
   when: ansible_os_family == "Debian"
 
 - name: Add extensions to postgresql.conf for RHEL
   lineinfile:
     path: /var/lib/pgsql/{{ major }}/data/postgresql.conf
     regexp: '^#?shared_preload_libraries\s*='
-    line: shared_preload_libraries = 'pg_stat_monitor, pg_tde'
+    line: "shared_preload_libraries = '{{ v }} (upgrade_preload_libraries | default([]) + ['pg_stat_monitor', 'pg_tde']) | unique | join(', ') {{ w }}'"
   when: ansible_os_family == "RedHat"
 {% else %}
 - name: Add extensions to postgresql.conf for Debian
   lineinfile:
     path: /etc/postgresql/{{ major }}/main/postgresql.conf
-    line: shared_preload_libraries = 'pg_stat_monitor'
+    regexp: '^#?shared_preload_libraries\s*='
+    line: "shared_preload_libraries = '{{ v }} (upgrade_preload_libraries | default([]) + ['pg_stat_monitor']) | unique | join(', ') {{ w }}'"
   when: ansible_os_family == "Debian"
 
 - name: Add extensions to postgresql.conf for RHEL
   lineinfile:
     path: /var/lib/pgsql/{{ major }}/data/postgresql.conf
-    line: shared_preload_libraries = 'pg_stat_monitor'
+    regexp: '^#?shared_preload_libraries\s*='
+    line: "shared_preload_libraries = '{{ v }} (upgrade_preload_libraries | default([]) + ['pg_stat_monitor']) | unique | join(', ') {{ w }}'"
   when: ansible_os_family == "RedHat"
 {% endif %}
 
@@ -590,6 +667,14 @@
   become_user: postgres
   shell: psql -c "select version()"
   register: results
+
+- name: Update the extensions after the upgrade
+  include_tasks: ../../../../tasks/update_upgraded_extensions.yml
+  vars:
+    # pgaudit ships update scripts only within a PostgreSQL major (18.0 to
+    # 18.1); after a major upgrade its upstream says to drop and create it
+    # again (pgaudit/pgaudit#191, #125). It keeps no state of its own.
+    upgrade_ext_recreate: ["pgaudit"]
 
 - debug: var=results.stdout_lines
 {# ppg 18 ships no percona-pg-telemetry package #}

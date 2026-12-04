@@ -174,19 +174,27 @@ def all_groups(data):
 
 
 def render_shared_tasks(data):
-    """{repo-relative path: content} for tasks/install_ppg<major>*.yml."""
+    """{repo-relative path: content} for tasks/install_ppg<major>*.yml
+    (_tools: everything the server roles install; _extensions: only the
+    extension packages of those, for the new side of a major upgrade)."""
     out = {}
     for instance, inst in data["instances"].items():
         if inst["flavor"] != "ppg":
             continue
         major = inst["major"]
-        for tpl_name, target in [
-            ("install_ppg.yml.j2", "tasks/install_ppg%d.yml" % major),
-            ("install_ppg_tools.yml.j2", "tasks/install_ppg%d_tools.yml" % major),
+        for tpl_name, target, extra in [
+            ("install_ppg.yml.j2", "tasks/install_ppg%d.yml" % major, {}),
+            ("install_ppg_tools.yml.j2", "tasks/install_ppg%d_tools.yml" % major, {}),
+            # only the extension packages of the tools, gated on the version
+            # being upgraded to: the major-upgrade groups install them for the
+            # new major before pg_upgrade, as a user upgrading would
+            ("install_ppg_tools.yml.j2", "tasks/install_ppg%d_extensions.yml" % major,
+             {"extensions_only": True, "version_var": "upgrade_to_pg_version"}),
         ]:
             key = "install" if tpl_name == "install_ppg.yml.j2" else "install_tools"
             ctx = dict(inst.get(key) or {})
             ctx["major"] = major
+            ctx.update(extra)
             out[target] = _task_env.get_template(tpl_name).render(**ctx)
     return out
 

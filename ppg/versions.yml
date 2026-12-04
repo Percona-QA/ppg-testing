@@ -11,6 +11,12 @@
 # An upgrade section may add skip_reason (e.g. upgrading from an end-of-life
 # major): the Jenkins upgrade job then skips that scenario, starting no machines,
 # and reports the reason. The scenario itself is still generated.
+# A major-upgrade section may add removed_extensions: extensions the FROM major
+# has but this major no longer ships (dropped upstream, or a package we no
+# longer build for it), which the upgrade therefore does not seed; and
+# known_issue_extensions: {extension: reason} for extensions an open bug keeps
+# from upgrading, so the rest of the upgrade is still tested (remove the entry
+# once the bug is fixed).
 # The 'gates' lists are the End-play/fail guards at the top of tasks/main.yml:
 # action end_host/end_play/fail(+msg), distribution or family match,
 # os_version, pg version literal and compare op. Everything else is small
@@ -422,6 +428,9 @@ instances:
       remove_conflicting_dev: '17.5'
       dev_switch_cutoff: '17.4'
     major-upgrade:
+      # extensions dropped from PostgreSQL 17 upstream: not created before the
+      # upgrade, as pg_upgrade refuses them (tasks/seed_upgrade_extensions.yml)
+      removed_extensions: [adminpack, old_snapshot]
       default_from_version: ppg-16.16  # = pg-16 default_version, bump both
       gates:
       - name: End play on Ubuntu 26 and versions older than 16.14
@@ -501,6 +510,9 @@ instances:
       remove_conflicting_dev: '18.5'
       dev_switch_cutoff: '18.1'
     major-upgrade:
+      # PG 18 ships no percona-pg-telemetry package (its library is gone), so
+      # pg_upgrade refuses a database with the PG 17 extension in it
+      removed_extensions: [percona_pg_telemetry]
       default_from_version: ppg-17.12  # = pg-17 default_version, bump both
       gates:
       - name: End play on Ubuntu 26 and versions older than 17.10
@@ -537,6 +549,11 @@ instances:
       remove_conflicting_dev: '18.5'
       dev_switch_cutoff: '18.1'
     major-upgrade:
+      known_issue_extensions:
+        # PostGIS 3.5's library is address_standardizer-3.so; the PG 19 package
+        # names it address_standardizer.so, so pg_upgrade stops (ticket: TBD)
+        address_standardizer: "pg_upgrade stops: library address_standardizer-3 renamed to address_standardizer on PG 19 (ticket: TBD)"
+        address_standardizer_data_us: "needs address_standardizer (same bug)"
       default_from_version: ppg-18.7  # = pg-18 default_version, bump both
       remove_conflicting_dev: '18.5'
     install: {}
