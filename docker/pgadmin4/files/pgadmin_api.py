@@ -450,8 +450,9 @@ class PgAdmin:
             sio.emit("start_process", {"sid": sid, "db": database, "stype": "pg"}, namespace=ns)
             sio.emit("resize", {"cols": 120, "rows": 40}, namespace=ns)
             time.sleep(3)  # psql connects and prints its prompt
-            sio.emit("socket_input", {"input": command, "key_name": "paste"}, namespace=ns)
-            sio.emit("socket_input", {"input": "\r", "key_name": "Enter"}, namespace=ns)
+            # One event for the command and its Enter: pgAdmin handles each event
+            # on its own thread, so a separate Enter can reach psql first.
+            sio.emit("socket_input", {"input": command + "\r", "key_name": "paste"}, namespace=ns)
             if not seen.wait(wait):
                 raise PgAdminError(f"PSQL Tool: {expect!r} not in the output: {''.join(out)[-500:]!r}")
         finally:
