@@ -154,7 +154,7 @@ def test_major_upgrade_carries_extensions():
         upgrade = main.index("- name: Execute pg_upgrade RHEL")
         update = main.index("tasks/update_upgraded_extensions.yml")
         assert seed < install < preload < upgrade < update, instance
-        removed = '["adminpack", "old_snapshot"]' if major == 17 else "[]"
+        removed = {17: '["adminpack", "old_snapshot"]', 18: '["percona_pg_telemetry"]'}.get(major, "[]")
         assert "upgrade_ext_removed: %s" % removed in main, instance
         assert 'upgrade_ext_excluded: ["pg_tde"]' in main
         known = DATA["instances"][instance]["major-upgrade"].get("known_issue_extensions", {})

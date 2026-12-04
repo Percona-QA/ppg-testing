@@ -5,7 +5,7 @@
 -- (ppg/tests/tests_ppg/test_upgrade_extensions.py).
 --
 -- psql variables: skip_removed (comma-separated extensions the new major no
--- longer ships upstream), skip_excluded (left to their own upgrade tests),
+-- longer ships, upstream or by us), skip_excluded (left to their own upgrade tests),
 -- skip_known ("name|reason;..." of extensions an open bug keeps from
 -- upgrading), to_major.
 
@@ -15,7 +15,7 @@
 -- e.g. they need shared_preload_libraries or must live in another database).
 CREATE TABLE ppg_upgrade_ext_skipped (extname text PRIMARY KEY, reason text NOT NULL);
 INSERT INTO ppg_upgrade_ext_skipped
-SELECT name, 'removed from PostgreSQL ' || :'to_major' || ' upstream'
+SELECT name, 'not shipped for PostgreSQL ' || :'to_major'
 FROM unnest(string_to_array(:'skip_removed', ',')) AS name WHERE name <> '';
 INSERT INTO ppg_upgrade_ext_skipped
 SELECT name, 'has its own upgrade tests'

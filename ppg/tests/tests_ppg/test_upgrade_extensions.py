@@ -60,7 +60,7 @@ def _not_created(host):
 
 
 # reasons seed.sql records for extensions left out on purpose
-_BY_DESIGN = ("removed from PostgreSQL ", "has its own upgrade tests", "known issue: ")
+_BY_DESIGN = ("not shipped for PostgreSQL ", "has its own upgrade tests", "known issue: ")
 
 
 @pytest.mark.upgrade

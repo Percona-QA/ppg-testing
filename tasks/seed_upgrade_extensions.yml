@@ -8,8 +8,9 @@
 # ppg/tests/tests_ppg/test_upgrade_extensions.py check them after the upgrade.
 #
 # Variables:
-#   upgrade_ext_removed  - extensions the new major no longer ships upstream
-#                          (pg_upgrade refuses them by design): not created
+#   upgrade_ext_removed  - extensions the new major no longer ships (dropped
+#                          upstream, or a package we no longer build for it;
+#                          pg_upgrade refuses them by design): not created
 #   upgrade_ext_excluded - extensions with their own upgrade tests: not created
 #   upgrade_ext_known_issues - {extension: reason} an open bug keeps from
 #                          upgrading: not created, reported as known issues

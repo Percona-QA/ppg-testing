@@ -11,8 +11,9 @@
 # An upgrade section may add skip_reason (e.g. upgrading from an end-of-life
 # major): the Jenkins upgrade job then skips that scenario, starting no machines,
 # and reports the reason. The scenario itself is still generated.
-# A major-upgrade section may add removed_extensions: extensions this major no
-# longer ships upstream, which the upgrade therefore does not seed; and
+# A major-upgrade section may add removed_extensions: extensions the FROM major
+# has but this major no longer ships (dropped upstream, or a package we no
+# longer build for it), which the upgrade therefore does not seed; and
 # known_issue_extensions: {extension: reason} for extensions an open bug keeps
 # from upgrading, so the rest of the upgrade is still tested (remove the entry
 # once the bug is fixed).
@@ -509,6 +510,9 @@ instances:
       remove_conflicting_dev: '18.5'
       dev_switch_cutoff: '18.1'
     major-upgrade:
+      # PG 18 ships no percona-pg-telemetry package (its library is gone), so
+      # pg_upgrade refuses a database with the PG 17 extension in it
+      removed_extensions: [percona_pg_telemetry]
       default_from_version: ppg-17.12  # = pg-17 default_version, bump both
       gates:
       - name: End play on Ubuntu 26 and versions older than 17.10

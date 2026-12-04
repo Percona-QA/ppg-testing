@@ -137,7 +137,8 @@
 - name: Seed every available extension before upgrade
   include_tasks: ../../../../tasks/seed_upgrade_extensions.yml
   vars:
-    # gone from PostgreSQL {{ major }} upstream: pg_upgrade refuses them by design
+    # not shipped for PostgreSQL {{ major }} (dropped upstream, or a package we no
+    # longer build for it): pg_upgrade refuses them by design
     upgrade_ext_removed: {{ removed_extensions | default([]) | tojson }}
     # open bugs (versions.yml known_issue_extensions): reported, not seeded
     upgrade_ext_known_issues: {{ known_issue_extensions | default({}) | tojson }}
