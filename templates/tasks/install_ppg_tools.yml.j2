@@ -343,6 +343,17 @@
     when: ansible_os_family == "Debian"
 <% endif %>
 
+<% if extensions_only %>
+  # The pgpool packages of every major install the same /usr/bin files and
+  # declare no conflict, so the new major's pgpool cannot be installed next to
+  # the old one's: a user upgrading replaces them, and so does the test.
+  - name: Remove the pgpool packages of the old major RHEL
+    yum:
+      name: "percona-pgpool-II-pg{{ pg_version_to_install | string | regex_replace('\\..*$', '') }}*"
+      state: absent
+    when: ansible_os_family == "RedHat"
+
+<% endif %>
   - name: Install percona-pgpool RHEL
     yum:
       name: "{{ packages }}"

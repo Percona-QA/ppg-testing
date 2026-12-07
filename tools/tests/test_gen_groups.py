@@ -128,8 +128,14 @@ def test_extension_tasks_render():
                 "percona-postgis-tiger-geocoder19", "percona-postgresql-19-postgis-tiger-geocoder"):
         assert pkg in ext19, pkg
     assert 'postgis_rhel_package_name_prefix: "percona-postgis37_19"' in ext19
-    assert "pg_version_to_install" not in ext19
+    # gated on the version upgraded to, never on the FROM version
+    assert "pg_version_to_install | string is version" not in ext19
     assert "upgrade_to_pg_version | string is version('19.0', '>='" in ext19
+    # the old major's pgpool goes first: the majors' pgpool packages share files
+    remove = ext19.index("Remove the pgpool packages of the old major RHEL")
+    assert remove < ext19.index("Install percona-pgpool RHEL")
+    assert "percona-pgpool-II-pg{{ pg_version_to_install | string | regex_replace" in ext19
+    assert "Remove the pgpool packages" not in files["tasks/install_ppg19_tools.yml"]
     for absent in ("patroni", "pgbackrest", "pgbouncer", "pgbadger", "wal2json", "pg_gather",
                    "shared_preload_libraries", "pg_hba", "start_postgres_with_diagnostics",
                    "etcd", "haproxy"):

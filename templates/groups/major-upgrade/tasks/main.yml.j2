@@ -544,13 +544,15 @@
 # On failure, show pg_upgrade's own reports: a library missing on the new
 # side (loadable_libraries.txt) names the extension whose package is missing.
 - name: Show why pg_upgrade failed
-  # the report files pg_upgrade names in its output (they are kept on failure,
-  # in the new cluster's pg_upgrade_output.d), else the newest ones there
+  # the files pg_upgrade names in its output (they are kept on failure, in the
+  # new cluster's pg_upgrade_output.d), else the newest ones there: a check's
+  # report (.txt) in full, a step's log (.log, e.g. a failed restore) its end
   ansible.builtin.shell: |
-    files=$(printf '%s\n' "$PG_UPGRADE_OUT" | grep -oE '/[^ ]+\.txt' | sort -u)
+    files=$(printf '%s\n' "$PG_UPGRADE_OUT" | grep -oE '/[^ "]+\.(txt|log)' | sort -u)
     [ -n "$files" ] || files=$(ls -t /var/lib/postgresql/{{ major }}/main/pg_upgrade_output.d/*/*.txt /var/lib/pgsql/{{ major }}/data/pg_upgrade_output.d/*/*.txt /tmp/pg_upgrade_output.d/*/*.txt 2>/dev/null | head -10)
     for f in $files; do
-      echo "== $f"; cat "$f"
+      echo "== $f"
+      case "$f" in *.log) tail -n 40 "$f" ;; *) cat "$f" ;; esac
     done
   environment:
     PG_UPGRADE_OUT: "{{ v }} (pg_upgrade_rhel.stdout | default('')) ~ (pg_upgrade_deb.stdout | default('')) {{ w }}"
