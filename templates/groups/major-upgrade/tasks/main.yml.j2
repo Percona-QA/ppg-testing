@@ -499,6 +499,17 @@
     line: "shared_preload_libraries = '{{ v }} upgrade_preload_libraries | join(', ') {{ w }}'"
   when: upgrade_preload_libraries | length > 0
 
+# credcheck, once preloaded, refuses an already encrypted password ("password
+# type is not a plain text"), and pg_upgrade restores every role's password
+# encrypted, as pg_dumpall writes it. A user with credcheck allows encrypted
+# passwords in the new cluster for the upgrade and switches it off afterwards.
+- name: Allow encrypted passwords in the new cluster for pg_upgrade (credcheck)
+  lineinfile:
+    path: "{{ v }} '/etc/postgresql/{{ major }}/main/postgresql.conf' if ansible_os_family == 'Debian' else '/var/lib/pgsql/{{ major }}/data/postgresql.conf' {{ w }}"
+    regexp: '^#?credcheck\.encrypted_password_allowed\s*='
+    line: "credcheck.encrypted_password_allowed = on   # for pg_upgrade only"
+  when: "'credcheck' in upgrade_preload_libraries"
+
 # pg_upgrade needs the same data checksum setting on both clusters. initdb
 # enables checksums by default from PG 18, so an older cluster upgraded into
 # 18 or later has none. Make the old cluster match the new one: if the new
@@ -564,6 +575,13 @@
   ansible.builtin.fail:
     msg: "{{ v }} ((pg_upgrade_rhel.stdout_lines | default([])) + (pg_upgrade_deb.stdout_lines | default([])) + pg_upgrade_reports.stdout_lines) | join('\n') {{ w }}"
   when: (pg_upgrade_rhel.rc | default(0)) != 0 or (pg_upgrade_deb.rc | default(0)) != 0
+
+- name: Switch encrypted passwords off again after pg_upgrade (credcheck)
+  lineinfile:
+    path: "{{ v }} '/etc/postgresql/{{ major }}/main/postgresql.conf' if ansible_os_family == 'Debian' else '/var/lib/pgsql/{{ major }}/data/postgresql.conf' {{ w }}"
+    regexp: '^#?credcheck\.encrypted_password_allowed\s*='
+    state: absent
+  when: "'credcheck' in upgrade_preload_libraries"
 
 - name: Change postgresql {{ prev }} port in config Debian
   lineinfile:

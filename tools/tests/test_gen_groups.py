@@ -160,6 +160,10 @@ def test_major_upgrade_carries_extensions():
         upgrade = main.index("- name: Execute pg_upgrade RHEL")
         update = main.index("tasks/update_upgraded_extensions.yml")
         assert seed < install < preload < upgrade < update, instance
+        # credcheck: encrypted passwords allowed only while pg_upgrade restores the roles
+        allow = main.index("Allow encrypted passwords in the new cluster for pg_upgrade (credcheck)")
+        disallow = main.index("Switch encrypted passwords off again after pg_upgrade (credcheck)")
+        assert preload < allow < upgrade < main.index("Fail when pg_upgrade failed") < disallow < update, instance
         removed = {17: '["adminpack", "old_snapshot"]', 18: '["percona_pg_telemetry"]'}.get(major, "[]")
         assert "upgrade_ext_removed: %s" % removed in main, instance
         assert 'upgrade_ext_excluded: ["pg_tde"]' in main
