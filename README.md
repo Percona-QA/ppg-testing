@@ -138,7 +138,7 @@ removing a machine left over from a previous run of the same group and OS.
 
 | Path | What is there |
 |---|---|
-| `ppg/` | The PPG distribution groups. `ppg/versions.yml` holds the per-major data; the groups themselves are generated (see [How it works](#how-it-works)). `ppg/pg-tarballs` is the one hand-written group. `ppg/tests/` holds their testinfra tests and expected versions. |
+| `ppg/` | The PPG distribution groups. `ppg/versions.yml` holds the per-major data; the groups themselves are generated (see [How it works](#how-it-works)). `ppg/pg-tarballs` is the one hand-written group. `ppg/tests/` holds their testinfra tests and expected versions. See [ppg/README.md](ppg/README.md). |
 | `pg_tde/` | pg_tde: `tde`, `core`, `auxiliary` and `upgrade` groups, and the pg_tde pytest suite (`pg_tde/core/files/pytest/`). |
 | `pg_stat_monitor/`, `psp/` | pg_stat_monitor (Percona and PGDG builds) and PSP server tests. |
 | `docker/` | Container image tests: `ppg-docker`, `ppg-docker-custom`, `pgadmin4`, `pgbackrest`, `pgbouncer`. |
@@ -199,8 +199,8 @@ the matching file under `tools/tests/snapshot/` in the same commit.
 **Prepare for a new minor release.** Bump `default_version` (and the
 `default_from_version` of the next major's upgrade groups) in
 `ppg/versions.yml`, and the expected package versions in
-`ppg/tests/versions/*.py`. The header of `ppg/versions.yml` explains every
-field.
+`ppg/tests/versions/*.py`. The steps are in
+[ppg/README.md](ppg/README.md#updating-to-a-new-minor-release).
 
 ## Documentation
 
@@ -211,6 +211,10 @@ Everything else, one click away.
 * [local/README.md](local/README.md): local runs on KVM/libvirt, the hypervisor setup, every environment variable.
 * [local/buildbot/README.md](local/buildbot/README.md): a web UI over local runs, with release sweeps.
 * [ppg/versions.yml](ppg/versions.yml): the header explains the generated PPG groups and their per-major settings.
+
+**Test groups and their Jenkins jobs**
+
+* [ppg/README.md](ppg/README.md): the PPG server, meta-package and upgrade groups; the `ppg`, `ppg-multiOS-parallel` and `ppg-upgrade-parallel` jobs and their parameters; adding a new PostgreSQL major.
 
 **Container image tests**
 
