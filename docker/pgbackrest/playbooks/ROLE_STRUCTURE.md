@@ -10,10 +10,13 @@ inside the role-managed `/tmp/docker_test` workspace.
 ## Directory Structure
 
 ```
-docker/pgbackrest-docker/
+docker/pgbackrest/
+├── scenario.yml                # Molecule group descriptor (see the root README)
 ├── files/
-│   ├── docker-compose.yml      # Docker Compose configuration
+│   ├── docker-compose-std.yml  # Compose: PostgreSQL + pgBackRest repository
+│   ├── docker-compose-tde.yml  # The same with pg_tde (WITH_TDE=1)
 │   ├── pgbackrest.conf         # pgBackRest configuration file
+│   ├── run.sh                  # Runs pytest by hand inside /tmp/docker_test
 │   └── test_docker.py          # Main pytest test file
 ├── tasks/
 │   ├── main.yml                # Role tasks (prereqs, setup, execution)
@@ -22,8 +25,7 @@ docker/pgbackrest-docker/
 │   ├── playbook.yml            # Main playbook
 │   ├── requirements.yml        # Ansible dependencies
 │   └── ROLE_STRUCTURE.md       # This file
-├── molecule/                   # Molecule test configurations
-└── inventory.yml               # Inventory (local or remote)
+└── README.md                   # What it tests, how to run it, settings
 ```
 
 ## Task Organization
@@ -37,7 +39,7 @@ docker/pgbackrest-docker/
 
 ### Environment Preparation Section
 - Creates `/tmp/docker_test`
-- Copies `docker-compose.yml` and `pgbackrest.conf`
+- Copies the compose file (`docker-compose-std.yml`, or `-tde.yml` with `WITH_TDE=1`) and `pgbackrest.conf`
 - Detects Docker Compose command (V1 or V2)
 - Starts PostgreSQL and pgBackRest services
 - Waits for PostgreSQL to become healthy
@@ -109,16 +111,11 @@ The playbook (`playbooks/playbook.yml`) includes the role tasks directly:
       include_tasks: ../tasks/main.yml
 ```
 
-### Command Line Variables
+### Running it
 
-The playbook maps short variable names to role variables:
-
-```bash
-ansible-playbook -i inventory.yml playbooks/playbook.yml \
-  -e "pg_image=percona/percona-distribution-postgresql:18" \
-  -e "pgbackrest_image=percona/percona-pgbackrest:2.57.0" \
-  -e "verbose=true"
-```
+The playbook runs as the `converge` step of the `docker/pgbackrest` Molecule
+group, from Jenkins or locally with `task run GROUP=docker/pgbackrest OS=...`.
+The settings are environment variables: see [../README.md](../README.md).
 
 ## Tags
 

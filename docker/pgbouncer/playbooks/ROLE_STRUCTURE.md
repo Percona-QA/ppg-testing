@@ -8,12 +8,14 @@ The pgBouncer Docker test suite uses Ansible tasks (included directly from the p
 
 ```
 docker/pgbouncer/
+├── scenario.yml              # Molecule group descriptor (see the root README)
 ├── files/
-│   ├── docker-compose.yml    # Compose: pg-primary, pgbouncer, pg_client (network pgb_net)
+│   ├── docker-compose-std.yml # Compose: pg-primary, pgbouncer, pg_client (network pgb_net)
+│   ├── docker-compose-tde.yml # The same with pg_tde (WITH_TDE=1)
 │   ├── pgbouncer.ini         # pgBouncer config template (auth_type=md5, listen_port, admin_users)
 │   ├── userlist.txt          # Placeholder; userlist generated at runtime by tasks
 │   ├── test_docker.py        # Pytest: client connection, admin console, PAUSE/RESUME
-│   └── run.sh                # Optional local runner
+│   └── run.sh                # Runs pytest by hand inside /tmp/docker_test
 ├── tasks/
 │   ├── main.yml              # All tasks: prereqs, prepare, execute
 │   └── docker_install.yml    # Docker/Docker Compose installation
@@ -21,8 +23,6 @@ docker/pgbouncer/
 │   ├── playbook.yml          # Main playbook (vars + import_tasks)
 │   ├── requirements.yml      # Ansible dependencies
 │   └── ROLE_STRUCTURE.md     # This file
-├── molecule/                 # Molecule scenarios (e.g. rocky-9, debian-12, rhel-10)
-├── inventory.yml             # Inventory (local or remote)
 └── README.md                 # Usage and env var reference
 ```
 
@@ -34,7 +34,7 @@ docker/pgbouncer/
 
 ### Prepare Section
 - Creates `/tmp/docker_test`
-- Copies `docker-compose.yml` to `/tmp/docker_test`
+- Copies the compose file (`docker-compose-std.yml`, or `-tde.yml` with `WITH_TDE=1`) to `/tmp/docker_test`
 - Renders `pgbouncer.ini` from template (uses `pgbouncer_port`, `postgres_user`, `pgbouncer_admin_user`)
 - Generates `userlist.txt` at runtime with MD5 hashes for `postgres_user` and `pgbouncer_admin_user` (format: `md5(password+username)`)
 - Detects Docker Compose command (V1 vs V2)
@@ -55,12 +55,7 @@ docker/pgbouncer/
 ## Test Files
 
 ### test_docker.py
-Configuration is driven by environment variables aligned with `playbook.yml` (same pattern as docker/pgbackrest). Session fixture `config` reads: `PG_CLIENT_CONTAINER`, `PGBOUNCER_HOST`/`PGBOUNCER_CONTAINER_NAME`, `PGBOUNCER_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `PG_DB`, `PGBOUNCER_ADMIN_USER`, `PGBOUNCER_ADMIN_PASS`. Tests run in natural order:
-
-1. **test_client_connection_via_pgbouncer** – Client (postgres) connects through pgBouncer to database `postgres`
-2. **test_admin_connection_to_pgbouncer_console** – Admin user connects to pgBouncer admin DB and runs `SHOW VERSION`
-3. **test_pgbouncer_version_check** – Asserts version output contains "PgBouncer"
-4. **test_pause_resume_admin_flow** – Admin runs `PAUSE` on the DB, asserts new client is blocked, then `RESUME` and verifies client can connect again
+Configuration comes from environment variables that the playbook passes on (container names, port, users, `COMPONENT_VERSION`, `WITH_TDE`); see the top of `test_docker.py`. The tests cover the image metadata, the pgBouncer binary, pooling through pgBouncer and, with `WITH_TDE=1`, pg_tde. The table in [../README.md](../README.md#what-it-checks) groups them by area.
 
 ## Variables
 
@@ -116,13 +111,11 @@ Set before running (e.g. in Jenkins or shell):
 - `MAX_CONNECTIONS`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `PGBOUNCER_ADMIN_USER`, `PGBOUNCER_ADMIN_PASS`, `PGBOUNCER_PORT`
 - Optional: `test_suite`, `log_level`, `cleanup_after`, `verbose`
 
-### Command line
+### Running it
 
-```bash
-ansible-playbook -i inventory.yml playbooks/playbook.yml
-# Or with extra vars:
-ansible-playbook -i inventory.yml playbooks/playbook.yml -e "verbose=true"
-```
+The playbook runs as the `converge` step of the `docker/pgbouncer` Molecule
+group, from Jenkins or locally with `task run GROUP=docker/pgbouncer OS=...`.
+The settings are environment variables: see [../README.md](../README.md).
 
 ## Tags
 
@@ -133,8 +126,4 @@ Tasks are tagged for selective runs:
 - **execute** – Venv, pip deps, pytest run
 - **always** – Tasks that always run when the play runs
 
-Example: run only prepare (no tests):
 
-```bash
-ansible-playbook -i inventory.yml playbooks/playbook.yml --tags prepare
-```

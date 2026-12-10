@@ -1,4 +1,4 @@
-"""Generate the versioned ppg role groups (ppg/pg-14..18*, ppg/psp-16*)
+"""Generate the versioned ppg role groups (ppg/pg-14..19*, ppg/psp-16*)
 from templates/groups/ + ppg/versions.yml.
 
 The groups and tasks/install_ppgXX*.yml are not in git, render.py and

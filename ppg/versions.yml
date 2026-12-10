@@ -1,4 +1,4 @@
-# Per-major data for the generated ppg role groups (ppg/pg-14..18*, psp-16*).
+# Per-major data for the generated ppg role groups (ppg/pg-14..19*, psp-16*).
 # tools/gen_groups.py renders these at runtime from templates/groups/.
 #
 # Each instance carries flavor (ppg/psp), major, default_version (the VERSION
