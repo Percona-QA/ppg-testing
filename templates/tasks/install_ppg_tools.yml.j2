@@ -84,11 +84,11 @@
     when: ansible_os_family == "Debian"
 
   - name: Install pgaudit RHEL
-    yum:
+    ansible.builtin.package:
       name: "{{ pgaudit_rhel_package_name }}"
       state: latest
       update_cache: yes
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 
 <% if not extensions_only %>
   - name: Install pgbackrest Debian
@@ -104,11 +104,11 @@
     when: ansible_os_family == "Debian"
 
   - name: Install pgbackrest RHEL
-    yum:
+    ansible.builtin.package:
       name: percona-pgbackrest
       state: latest
       update_cache: yes
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 
   - name: Create pgbackrest directory
     file:
@@ -139,7 +139,7 @@
         [testing]
         pg1-path=/var/lib/pgsql/<< major >>/data
         pg1-port=5432
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 
   - name: Configure backup config for Debian
     blockinfile:
@@ -159,14 +159,14 @@
         archive_command = 'pgbackrest --stanza=testing archive-push %p'
         max_wal_senders = 10
         wal_level = logical
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 
   - name: Restart Postgres RHEL
     include_tasks: "{{ role_path }}/../../tasks/start_postgres_with_diagnostics.yml"
     vars:
       svc_name: postgresql-<< major >>
       svc_state: restarted
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 
   - name: Restart Postgres Debian
     include_tasks: "{{ role_path }}/../../tasks/start_postgres_with_diagnostics.yml"
@@ -188,11 +188,11 @@
     when: ansible_os_family == "Debian"
 
   - name: Install pgrepack RHEL
-    yum:
+    ansible.builtin.package:
       name: percona-pg_repack<< major >>
       state: latest
       update_cache: yes
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 
 <% if not extensions_only %>
   # --- Patroni/etcd/haproxy HA sandbox -------------------------------------
@@ -221,14 +221,14 @@
       patroni_pg_major: "{{ pg_version_to_install.split('.')[0] }}"
 
   - name: Install patroni RPM
-    yum:
+    ansible.builtin.package:
       name: percona-patroni
       state: latest
       update_cache: yes
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 
   - name: Install python3-pip
-    yum:
+    ansible.builtin.package:
       name: python3-pip
       state: latest
       update_cache: yes
@@ -247,7 +247,7 @@
 <% endif %>
 
   - name: Install pg-stat-monitor RHEL
-    yum:
+    ansible.builtin.package:
       name: "{{ packages }}"
       state: latest
       update_cache: yes
@@ -255,7 +255,7 @@
       packages:
         - percona-pg_stat_monitor<< major >>
         - percona-pg_stat_monitor<< major >>-debuginfo
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 
   - name: Install pg-stat-monitor debian
     apt:
@@ -270,11 +270,11 @@
 
 <% if not extensions_only %>
   - name: Install pgbadger RHEL
-    yum:
+    ansible.builtin.package:
       name: percona-pgbadger
       state: latest
       update_cache: yes
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 
   - name: Install pgbadger Debian
     apt:
@@ -306,11 +306,11 @@
 <% endif %>
 
   - name: Install percona-pgaudit<< major >>_set_user RHEL
-    yum:
+    ansible.builtin.package:
       name: percona-pgaudit<< major >>_set_user
       state: latest
       update_cache: yes
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 
   - name: Install percona-pgaudit<< major >>_set_user Debian
     apt:
@@ -325,11 +325,11 @@
 
 <% if not extensions_only %>
   - name: Install percona-pgbouncer RHEL
-    yum:
+    ansible.builtin.package:
       name: percona-pgbouncer
       state: latest
       update_cache: yes
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 
   - name: Install percona-pgbouncer Debian
     apt:
@@ -348,14 +348,14 @@
   # declare no conflict, so the new major's pgpool cannot be installed next to
   # the old one's: a user upgrading replaces them, and so does the test.
   - name: Remove the pgpool packages of the old major RHEL
-    yum:
+    ansible.builtin.package:
       name: "percona-pgpool-II-pg{{ pg_version_to_install | string | regex_replace('\\..*$', '') }}*"
       state: absent
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 
 <% endif %>
   - name: Install percona-pgpool RHEL
-    yum:
+    ansible.builtin.package:
       name: "{{ packages }}"
       state: latest
       update_cache: yes
@@ -364,9 +364,9 @@
         - percona-pgpool-II-pg<< major >>
         - percona-pgpool-II-pg<< major >>-extensions
 <% if pgpool_low_gate is defined %>
-    when: (ansible_os_family == "RedHat" and << vv >> | string is version('<< pgpool_low_gate >>', '>=', strict=True))
+    when: (ansible_os_family in ["RedHat", "Suse"] and << vv >> | string is version('<< pgpool_low_gate >>', '>=', strict=True))
 <% else %>
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 <% endif %>
 
   - name: Install percona-pgpool Debian (libpgpool2 for < << pgpool_switch >>)
@@ -404,7 +404,7 @@
     when: ansible_os_family == "RedHat" and ansible_distribution_major_version == "8"
 
   - name: Install percona-postgis RHEL
-    yum:
+    ansible.builtin.package:
       name: "{{ packages }}"
       state: latest
       update_cache: yes
@@ -428,9 +428,9 @@
       - percona-postgis-tiger-geocoder<< major >>
 <% endif %>
 <% if postgis_gate is defined %>
-    when: (ansible_os_family == "RedHat" and << vv >> | string is version('<< postgis_gate >>', '>=', strict=True))
+    when: (ansible_os_family in ["RedHat", "Suse"] and << vv >> | string is version('<< postgis_gate >>', '>=', strict=True))
 <% else %>
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 <% endif %>
 
   - name: Install percona-postgis Debian
@@ -459,11 +459,11 @@
 
 <% if not extensions_only %>
   - name: Install percona-wal2json<< major >> RHEL
-    yum:
+    ansible.builtin.package:
       name: percona-wal2json<< major >>
       state: latest
       update_cache: yes
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 
   - name: Install percona-wal2json<< major >> Debian
     apt:
@@ -477,14 +477,14 @@
     when: ansible_os_family == "Debian"
 
   - name: Install percona-pg_gather RHEL
-    yum:
+    ansible.builtin.package:
       name: percona-pg_gather
       state: latest
       update_cache: yes
 <% if gather_gate is defined %>
-    when: (ansible_os_family == "RedHat" and << vv >> | string is version('<< gather_gate >>', '>=', strict=True))
+    when: (ansible_os_family in ["RedHat", "Suse"] and << vv >> | string is version('<< gather_gate >>', '>=', strict=True))
 <% else %>
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 <% endif %>
 
   - name: Install percona-pg_gather Debian
@@ -503,7 +503,7 @@
 <% endif %>
 
   - name: Install pgvector packages RHEL
-    yum:
+    ansible.builtin.package:
       name: "{{ packages }}"
       state: latest
       update_cache: yes
@@ -514,9 +514,9 @@
       - percona-pgvector_<< major >>-debugsource
       - percona-pgvector_<< major >>-llvmjit
 <% if pgvector_gate is defined %>
-    when: (ansible_os_family == "RedHat" and << vv >> | string is version('<< pgvector_gate >>', '>=', strict=True))
+    when: (ansible_os_family in ["RedHat", "Suse"] and << vv >> | string is version('<< pgvector_gate >>', '>=', strict=True))
 <% else %>
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 <% endif %>
 
   - name: Install pgvector packages Debian
@@ -535,7 +535,7 @@
 
 <% if major >= 17 %>
   - name: Install pg_tde packages RHEL
-    yum:
+    ansible.builtin.package:
       name: "{{ packages }}"
       state: latest
       update_cache: yes
@@ -546,9 +546,9 @@
       - percona-pg_tde<< major >>-debugsource
       - percona-pg_tde<< major >>-debuginfo
 <% if tde_gate is defined %>
-    when: (ansible_os_family == "RedHat" and << vv >> | string is version('<< tde_gate >>', '>=', strict=True))
+    when: (ansible_os_family in ["RedHat", "Suse"] and << vv >> | string is version('<< tde_gate >>', '>=', strict=True))
 <% else %>
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 <% endif %>
 
   - name: Install pg_tde packages Debian
@@ -570,14 +570,14 @@
 <% endif %>
 <% if major >= 18 %>
   - name: Install pg_oidc_validator packages RHEL
-    yum:
+    ansible.builtin.package:
       name: "{{ packages }}"
       state: latest
       update_cache: yes
     vars:
       packages:
       - percona-pg_oidc_validator<< major >>
-    when: (ansible_os_family == "RedHat" and << vv >> | string is version('<< oidc_gate | default(major ~ ".2") >>', '>=', strict=True))
+    when: (ansible_os_family in ["RedHat", "Suse"] and << vv >> | string is version('<< oidc_gate | default(major ~ ".2") >>', '>=', strict=True))
 
   - name: Install pg_oidc_validator packages Debian
     apt:
@@ -592,7 +592,7 @@
 <% endif %>
 <% if credcheck_gate is defined %>
   - name: Install credcheck packages RHEL
-    yum:
+    ansible.builtin.package:
       name: "{{ packages }}"
       state: latest
       update_cache: yes
@@ -600,7 +600,7 @@
       packages:
       - percona-credcheck<< major >>
       - percona-credcheck<< major >>-llvmjit
-    when: (ansible_os_family == "RedHat" and << vv >> | string is version('<< credcheck_gate >>', '>=', strict=True))
+    when: (ansible_os_family in ["RedHat", "Suse"] and << vv >> | string is version('<< credcheck_gate >>', '>=', strict=True))
 
   - name: Install credcheck packages Debian
     apt:
@@ -614,7 +614,7 @@
 
 <% endif %>
   - name: Install pg_cron packages RHEL
-    yum:
+    ansible.builtin.package:
       name: "{{ packages }}"
       state: latest
       update_cache: yes
@@ -622,7 +622,7 @@
       packages:
       - percona-pg_cron_<< major >>
     when:
-      - ansible_os_family == "RedHat"
+      - ansible_os_family in ["RedHat", "Suse"]
       - << vv >> | string is version('<< cron_gate >>', '>', strict=True)
 
   - name: Install pg_cron packages Debian
@@ -663,7 +663,7 @@
       line: "shared_preload_libraries = '{{ final_extensions | join(', ') }}'"
       state: present
     become: true
-    when: ansible_os_family in ["Debian", "RedHat"]
+    when: ansible_os_family in ["Debian", "RedHat", "Suse"]
 
 <% if major >= 18 %>
   - name: Configure pg_oidc_validator settings in postgresql.conf
@@ -673,13 +673,13 @@
       block: |
         oauth_validator_libraries = 'pg_oidc_validator'
         pg_oidc_validator.authn_field = 'sub'
-    when: (ansible_os_family in ["Debian", "RedHat"] and << vv >> | string is version('<< oidc_gate | default(major ~ ".2") >>', '>=', strict=True))
+    when: (ansible_os_family in ["Debian", "RedHat", "Suse"] and << vv >> | string is version('<< oidc_gate | default(major ~ ".2") >>', '>=', strict=True))
 
 <% endif %>  - name: Remove pg_hba.conf debian
     file:
       path: /var/lib/pgsql/<< major >>/data/pg_hba.conf
       state: absent
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 
   - name: Remove pg_hba.conf debian
     file:
@@ -699,7 +699,7 @@
         local   replication     all                                     trust
         host    replication     all             127.0.0.1/32            trust
         host    replication     all             ::1/128                 trust
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 
   - name: Edit pg_hba.conf Debian
     blockinfile:
@@ -722,7 +722,7 @@
       line: 'host    all             oidc_test_user  127.0.0.1/32            oauth issuer="https://mock-issuer.com", scope="openid"'
       state: present
     when:
-      - ansible_os_family == "RedHat"
+      - ansible_os_family in ["RedHat", "Suse"]
       - << vv >> | string is version('<< oidc_gate | default(major ~ ".2") >>', '>=', strict=True)
 
   - name: Add OIDC entry to pg_hba.conf Debian
@@ -739,7 +739,7 @@
     vars:
       svc_name: postgresql-<< major >>
       svc_state: restarted
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 
   - name: Restart Postgres Debian
     include_tasks: "{{ role_path }}/../../tasks/start_postgres_with_diagnostics.yml"
@@ -749,7 +749,7 @@
     when: ansible_os_family == "Debian"
 
   - name: Install etcd packages RHEL
-    yum:
+    ansible.builtin.package:
       name: "{{ packages }}"
       state: latest
       update_cache: yes
@@ -759,6 +759,20 @@
       - percona-haproxy
       - python3.12-etcd
     when: ansible_os_family == "RedHat"
+
+  # SUSE builds the etcd client for its default python (python313-etcd on
+  # Leap 16); zypper skips recommends, so name it here.
+  - name: Install etcd packages SUSE
+    ansible.builtin.package:
+      name: "{{ packages }}"
+      state: latest
+      update_cache: yes
+    vars:
+      packages:
+      - etcd
+      - percona-haproxy
+      - python313-etcd
+    when: ansible_os_family == "Suse"
 
   - name: Install patroni related packages Debian
     apt:
@@ -806,7 +820,7 @@
       state: directory
       owner: postgres
       group: postgres
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 
   - name: Create test patroni directory Debian
     file:
@@ -850,7 +864,7 @@
       owner: postgres
       group: postgres
       mode: 0644
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 
   - name: Copy postgresql1.yml for patroni service RHEL
     template:
@@ -859,7 +873,7 @@
       owner: postgres
       group: postgres
       mode: 0644
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 
   - name: Copy postgresql2.yml for patroni service RHEL
     template:
@@ -868,7 +882,7 @@
       owner: postgres
       group: postgres
       mode: 0644
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 
   - name: Copy patroni0 service file Debian
     copy:
@@ -904,7 +918,7 @@
       owner: root
       group: root
       mode: 0644
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 
   - name: Copy patroni1 service file RHEL
     copy:
@@ -913,7 +927,7 @@
       owner: root
       group: root
       mode: 0644
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 
   - name: Copy patroni2 service file RHEL
     copy:
@@ -922,7 +936,7 @@
       owner: root
       group: root
       mode: 0644
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 
   - name: Start etcd
     include_tasks: "{{ role_path }}/../../tasks/start_service_with_diagnostics.yml"
@@ -972,9 +986,9 @@
       svc_name: pgpool
       svc_state: started
 <% if pgpool_start_gate is defined %>
-    when: (ansible_os_family == "RedHat" and << vv >> | string is version('<< pgpool_start_gate >>', '>=', strict=True))
+    when: (ansible_os_family in ["RedHat", "Suse"] and << vv >> | string is version('<< pgpool_start_gate >>', '>=', strict=True))
 <% else %>
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 <% endif %>
 
   - name: Start pgpool service

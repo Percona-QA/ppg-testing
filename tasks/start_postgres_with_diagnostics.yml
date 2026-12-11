@@ -27,7 +27,7 @@
       ansible.builtin.include_tasks: "{{ role_path }}/../../tasks/dump_logs.yml"
       vars:
         log_search_dir: >-
-          {{ '/var/lib/pgsql' if ansible_os_family == 'RedHat'
+          {{ '/var/lib/pgsql' if ansible_os_family in ['RedHat', 'Suse']
              else '/var/log/postgresql' }}
 
 - name: Fail if {{ svc_name }} did not reach the expected state

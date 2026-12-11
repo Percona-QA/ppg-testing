@@ -103,13 +103,13 @@ params:
     path: /var/lib/pgsql/{{ major }}/data/postgresql.conf
     regexp: '^(?!#)(.*io_method.*)$'
     replace: '# \1'
-  when: ansible_os_family == "RedHat"
+  when: ansible_os_family in ["RedHat", "Suse"]
 
 - name: Set io_method in postgresql.conf (RHEL, PG{{ major }}+)
   ansible.builtin.lineinfile:
     path: /var/lib/pgsql/{{ major }}/data/postgresql.conf
     line: "io_method = {{ '{{' }} io_method {{ '}}' }}"
-  when: ansible_os_family == "RedHat"
+  when: ansible_os_family in ["RedHat", "Suse"]
 
 - name: Check if io_uring is disabled
   command: cat /proc/sys/kernel/io_uring_disabled
@@ -117,12 +117,12 @@ params:
   ignore_errors: true
   when:
     - io_method in ['io_uring']
-    - ansible_os_family == 'RedHat'
+    - ansible_os_family in ['RedHat', 'Suse']
 
 - debug: var=uring_disabled.stdout_lines
   when:
     - io_method in ['io_uring']
-    - ansible_os_family == 'RedHat'
+    - ansible_os_family in ['RedHat', 'Suse']
 
 - name: Enable io_uring if possible
   become: true
@@ -132,7 +132,7 @@ params:
     state: present
   when:
     - io_method in ['io_uring']
-    - ansible_os_family == 'RedHat'
+    - ansible_os_family in ['RedHat', 'Suse']
     - uring_disabled.stdout is defined
     - uring_disabled.stdout | int > 0
 {%- endmacro %}
@@ -141,7 +141,7 @@ params:
   command: /usr/pgsql-{{ major }}/bin/postgresql-{{ major }}-setup initdb
   environment:
     PATH: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-  when: ansible_os_family == "RedHat"
+  when: ansible_os_family in ["RedHat", "Suse"]
 {%- endmacro %}
 {% macro start_postgres_rhel(major) %}
 - name: Start Postgres RHEL
@@ -149,7 +149,7 @@ params:
   vars:
     svc_name: postgresql-{{ major }}
     svc_state: started
-  when: ansible_os_family == "RedHat"
+  when: ansible_os_family in ["RedHat", "Suse"]
 {%- endmacro %}
 {% macro os_overrides() %}
 overrides:

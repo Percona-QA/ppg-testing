@@ -63,9 +63,9 @@
   when: ansible_os_family == "Debian"
 
 - name: Install GCC RHEL
-  yum:
+  ansible.builtin.package:
     name: gcc
-  when: ansible_os_family == "RedHat"
+  when: ansible_os_family in ["RedHat", "Suse"]
 
 - name: Create temporary directory for compilation
   command: mkdir /tmp/libpq_command_temp_dir
@@ -76,7 +76,7 @@
     dest: /tmp/libpq_command_temp_dir
 
 - name: Delete dpkg-query for RHEL
-  yum:
+  ansible.builtin.package:
     name: dpkg
     state: absent
-  when: ansible_os_family == "RedHat"
+  when: ansible_os_family in ["RedHat", "Suse"]
