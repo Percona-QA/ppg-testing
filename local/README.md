@@ -73,6 +73,7 @@ An exported env var of the same name loses against the declared default, so use 
 ## Not supported locally
 
 * RHEL -- no subscription, use rocky
+* SLES -- needs registration with a subscription, use leap-16 (only the PPG server groups list it so far)
 * arm64 -- planned later
 
 ## task shortcuts

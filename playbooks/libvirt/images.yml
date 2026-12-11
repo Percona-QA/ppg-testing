@@ -4,7 +4,7 @@
 # ssh_user is the cloud image default user (differs from the AMI ssh_user
 # in molecule.yml, which the libvirt backend ignores on purpose).
 # checksum is either a pinned hash or a checksum-file url (get_url looks the
-# image filename up in it). debian/ubuntu/rocky publish latest/current images
+# image filename up in it). debian/ubuntu/rocky/leap publish latest/current images
 # that get rebuilt upstream, so they point at the checksum file next to the
 # image and follow rotations. ol urls are versioned and immutable, their
 # hashes are pinned from the html table at yum.oracle.com/oracle-linux-templates.html.
@@ -40,6 +40,10 @@ rocky-10:
   url: https://dl.rockylinux.org/pub/rocky/10/images/x86_64/Rocky-10-GenericCloud-Base.latest.x86_64.qcow2
   checksum: "sha256:https://dl.rockylinux.org/pub/rocky/10/images/x86_64/CHECKSUM"
   ssh_user: rocky
+leap-16:
+  url: https://download.opensuse.org/distribution/leap/16.0/appliances/Leap-16.0-Minimal-VM.x86_64-Cloud.qcow2
+  checksum: "sha256:https://download.opensuse.org/distribution/leap/16.0/appliances/Leap-16.0-Minimal-VM.x86_64-Cloud.qcow2.sha256"
+  ssh_user: sles
 ol-8:
   url: https://yum.oracle.com/templates/OracleLinux/OL8/u10/x86_64/OL8U10_x86_64-kvm-b287.qcow2
   checksum: "sha256:cf9eb243b7390311f1e2896e3e6849241e521e6592c8be9907956e3a6cee1f0c"

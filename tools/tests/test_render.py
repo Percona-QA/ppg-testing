@@ -91,6 +91,12 @@ def test_expand_scenarios_os_list_named():
     assert render.expand_scenarios(desc) == catalog.load("os-lists.yml")["ssl35"]
 
 
+def test_expand_scenarios_os_list_several():
+    lists = catalog.load("os-lists.yml")
+    desc = {"os_list": ["ssl35", "suse"]}
+    assert render.expand_scenarios(desc) == lists["ssl35"] + lists["suse"]
+
+
 def test_expand_scenarios_os_list_exclude():
     desc = {"os_list": {"list": "ssl35", "exclude": ["debian-13"]}}
     got = render.expand_scenarios(desc)

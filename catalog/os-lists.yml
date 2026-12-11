@@ -101,3 +101,9 @@ performance:
   - rocky-9-arm
   - debian-12-arm
   - ubuntu-noble-arm
+
+# SUSE OSes, kept out of 'all' until they have AMIs in jenkins-pipelines:
+# 'all' also feeds the generated Jenkins jobs. Only the PPG server groups
+# use it for now (os_list: [all, suse]), for local runs.
+suse:
+  - leap-16

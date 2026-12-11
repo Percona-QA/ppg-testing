@@ -19,6 +19,7 @@ export ANSIBLE_HOST_KEY_CHECKING=False
 # rhel keys stay unset on purpose: no subscription locally, use rocky.
 export ami_debian12_x86_64=debian-12
 export ami_debian13_x86_64=debian-13
+export ami_leap16_x86_64=leap-16
 export ami_ol8_x86_64=ol-8
 export ami_ol9_x86_64=ol-9
 export ami_ol10_x86_64=ol-10

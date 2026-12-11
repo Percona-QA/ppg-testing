@@ -14,6 +14,17 @@ debian-13:
     ssh_user: admin
     root_device: /dev/xvda
 
+# openSUSE Leap 16: local runs only so far (catalog/os-lists.yml 'suse').
+# The aws values are what SUSE's Leap AMIs use; check them when the AMIs
+# are added to jenkins-pipelines.
+leap-16:
+  token: leap16
+  ami_var: leap16
+  family: rpm
+  aws:
+    ssh_user: ec2-user
+    root_device: /dev/sda1
+
 ol-8:
   token: ol8
   ami_var: ol8
