@@ -114,6 +114,12 @@ def expand_scenarios(desc):
     lists = catalog.load("os-lists.yml")
     if isinstance(ol, str):
         return list(lists[ol])
+    if isinstance(ol, list):
+        # several named lists, joined in order, e.g. [all, suse]
+        out = []
+        for name in ol:
+            out += [n for n in lists[name] if n not in out]
+        return out
     if isinstance(ol, dict):
         base = lists[ol["list"]]
         exclude = set(ol.get("exclude", []))
