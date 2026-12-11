@@ -8,7 +8,7 @@ import pytest
 import testinfra.utils.ansible_runner
 from .. import settings
 from packaging import version
-from .helpers import (BASELINE_2026Q2, is_deb, is_rpm, meets_min_version,
+from .helpers import (BASELINE_2026Q2, is_deb, is_rpm, is_suse, meets_min_version,
                       pg_bin_dir, pg_lib_dir)
 # from ppg.tests.settings import get_settings, MAJOR_VER
 
@@ -857,10 +857,11 @@ def test_etcd(host):
 def test_python_etcd(host):
     # The etcd client for Patroni's Python 3.12 is python3.12-etcd on every
     # RHEL from 8 on (the empty python3-etcd compat package was dropped).
+    # SUSE builds it for its default python: python313-etcd on Leap 16.
     dist = host.system_info.distribution
     if not is_rpm(dist):
         pytest.skip("The etcd Python package is checked on RHEL-based platforms")
-    package = host.package("python3.12-etcd")
+    package = host.package("python313-etcd" if is_suse(dist) else "python3.12-etcd")
     assert package.is_installed
 
 

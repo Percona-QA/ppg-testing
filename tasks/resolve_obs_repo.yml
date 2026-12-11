@@ -81,6 +81,8 @@
         Ubuntu_{{ ansible_distribution_version }}
         {%- elif ansible_os_family == 'RedHat' -%}
         RockyLinux_{{ ansible_distribution_major_version }}
+        {%- elif ansible_distribution == 'openSUSE Leap' -%}
+        openSUSE_Leap_{{ ansible_distribution_major_version }}
         {%- else -%}
         UNSUPPORTED
         {%- endif -%}
@@ -91,7 +93,7 @@
         Don't know how to map {{ ansible_distribution }}
         {{ ansible_distribution_version }} to an OBS repository directory
         for project {{ obs_project }}. Recognized families: Debian, Ubuntu,
-        RedHat (RHEL/Rocky/OracleLinux).
+        RedHat (RHEL/Rocky/OracleLinux), openSUSE Leap.
     when: obs_repo_dir == "UNSUPPORTED"
 
   - name: Determine OBS instance hostname

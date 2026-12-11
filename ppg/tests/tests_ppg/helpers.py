@@ -5,6 +5,9 @@ from packaging import version
 # testinfra's host.system_info.distribution values, lowercased.
 RPM_DISTS = ["redhat", "centos", "rhel", "rocky", "ol"]
 DEB_DISTS = ["debian", "ubuntu"]
+# SUSE is RPM too, with the same /usr/pgsql-NN layout as RHEL; is_rpm() is
+# true for it, is_suse() picks out the few SUSE-specific package names.
+SUSE_DISTS = ["opensuse-leap", "sles"]
 
 # First minor release of each major that carries the Q2-2026 packaging changes
 # (llvmjit fix, pg_cron, libpgpoolpcp3, Ubuntu 26 support, pg_tde_upgrade).
@@ -19,7 +22,11 @@ BASELINE_2026Q2 = {
 
 
 def is_rpm(dist):
-    return dist.lower() in RPM_DISTS
+    return dist.lower() in RPM_DISTS + SUSE_DISTS
+
+
+def is_suse(dist):
+    return dist.lower() in SUSE_DISTS
 
 
 def is_deb(dist):

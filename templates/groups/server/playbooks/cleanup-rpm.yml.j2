@@ -5,7 +5,7 @@
   become_method: sudo
   tasks:
     - name: remove Postgresql rpm packages
-      yum:
+      ansible.builtin.package:
         name: "{{ '{{' }} packages {{ '}}' }}"
         state: absent
       vars:
@@ -38,28 +38,28 @@
           - percona-pgbouncer
           - percona-pgaudit{{ major }}_set_user
           - percona-wal2json{{ major }}
-      when: ansible_os_family == "RedHat"
+      when: ansible_os_family in ["RedHat", "Suse"]
 
     - name: remove pgaudit rpm packages
-      yum:
+      ansible.builtin.package:
         name: percona-pgaudit
         state: absent
-      when: ansible_os_family == "RedHat"
+      when: ansible_os_family in ["RedHat", "Suse"]
 
     - name: remove pg_repack rpm packages
-      yum:
+      ansible.builtin.package:
         name: percona-pg_repack{{ major }}
         state: absent
-      when: ansible_os_family == "RedHat"
+      when: ansible_os_family in ["RedHat", "Suse"]
 
     - name: remove pgbackrest rpm packages
-      yum:
+      ansible.builtin.package:
         name: percona-pgbackrest
         state: absent
-      when: ansible_os_family == "RedHat"
+      when: ansible_os_family in ["RedHat", "Suse"]
 
     - name: remove patroni rpm packages
-      yum:
+      ansible.builtin.package:
         name: percona-patroni
         state: absent
-      when: ansible_os_family == "RedHat"
+      when: ansible_os_family in ["RedHat", "Suse"]

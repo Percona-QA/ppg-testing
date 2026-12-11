@@ -59,3 +59,15 @@
       dnf clean all
       dnf makecache
     when: ansible_os_family == "RedHat"
+
+  # zypper imports the repo's signing key itself (auto_import_keys) and keeps
+  # gpg checks on: it verifies the signed repomd.xml with that key.
+  - name: Add OBS zypper repository (SUSE)
+    community.general.zypper_repository:
+      name: "{{ obs_safe_id }}"
+      description: "{{ obs_project }} - {{ obs_repo_dir }}"
+      repo: "{{ obs_base_url }}/"
+      auto_import_keys: true
+      runrefresh: true
+      state: present
+    when: ansible_os_family == "Suse"

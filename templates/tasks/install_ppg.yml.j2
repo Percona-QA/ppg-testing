@@ -50,7 +50,7 @@
       PERCONA_TELEMETRY_URL: "https://check-dev.percona.com/v1/telemetry/GenericReport"
 
   - name: install Percona Platform for PostgreSQL rpm packages for RHEL
-    yum:
+    ansible.builtin.package:
       name: "{{ packages }}"
       state: latest
       update_cache: yes
@@ -86,7 +86,7 @@
         # PG 19 moved libpgport.a and the other static libraries out of -devel
         - percona-postgresql<< major >>-static
 <% endif %>
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
     environment:
       PERCONA_TELEMETRY_URL: "https://check-dev.percona.com/v1/telemetry/GenericReport"
 <% if major < 18 %>
@@ -97,12 +97,12 @@
         {{ 'percona-postgresql-server-dev-all'
           if (pg_version_to_install | string is version('<< dev_switch_cutoff >>', '<=', strict=True))
           else 'percona-postgresql-common-dev' }}
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 
   - name: Install PostgreSQL dev package on RHEL
-    yum:
+    ansible.builtin.package:
       name: "{{ pg_dev_package }}"
       state: latest
       update_cache: yes
-    when: ansible_os_family == "RedHat"
+    when: ansible_os_family in ["RedHat", "Suse"]
 <% endif %>

@@ -5,6 +5,15 @@
     include_tasks: "{{ role_path }}/../../tasks/enable_obs_repo.yml"
     when: use_obs_repo
 
+  # SUSE packages are only built on OBS: repo.percona.com has none, and
+  # percona-release only manages yum/dnf and APT repositories.
+  - name: Fail on SUSE without the OBS repo
+    ansible.builtin.fail:
+      msg: >-
+        {{ ansible_distribution }} {{ ansible_distribution_version }} packages
+        are only on OBS: run with USE_OBS_REPO=true.
+    when: ansible_os_family == "Suse" and not use_obs_repo
+
   - name: Configure repository (percona-release)
     include_tasks: "{{ role_path }}/../../tasks/enable_percona_release_repo.yml"
     when: not use_obs_repo

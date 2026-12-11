@@ -73,7 +73,7 @@ An exported env var of the same name loses against the declared default, so use 
 ## Not supported locally
 
 * RHEL -- no subscription, use rocky
-* SLES -- needs registration with a subscription, use leap-16 (only the PPG server groups list it so far)
+* SLES -- needs registration with a subscription, use leap-16 (only the PPG server groups list it so far). SUSE packages are only on OBS, so run it with `USE_OBS_REPO=true`, e.g. `USE_OBS_REPO=true task ppg SCENARIO=pg-18 OS=leap-16`
 * arm64 -- planned later
 
 ## task shortcuts
