@@ -23,11 +23,46 @@
   changed_when: false
   no_log: false
 
+# get_url reads a checksum file of the BSD style Rocky publishes
+# ("SHA256 (file) = hash") only from ansible-core 2.19, so read the file here
+# and give get_url the hash: works with any ansible-core, for that style and
+# the "hash  file" style Debian and Ubuntu publish.
+- name: Read the base image checksum file
+  uri:
+    url: "{{ img.checksum | regex_replace('^sha256:', '') }}"
+    return_content: true
+  register: base_img_sums
+  until: base_img_sums is succeeded
+  retries: 3
+  delay: 5
+  when:
+    - base_vol_check.rc != 0
+    - (img.checksum | default('')) is match('sha256:https?://')
+
+- name: Find the base image hash in the checksum file
+  set_fact:
+    base_img_checksum: >-
+      {%- set name = img.url | basename | regex_escape -%}
+      {%- set sums = base_img_sums.content | default('') -%}
+      {%- set bsd = sums | regex_search('SHA256 \(' ~ name ~ '\) = ([0-9a-fA-F]{64})', '\\1') -%}
+      {%- set gnu = sums | regex_search('(?m)^([0-9a-fA-F]{64})[ \t]+\*?(?:\./)?' ~ name ~ '[ \t]*$', '\\1') -%}
+      {%- set found = bsd or gnu -%}
+      {{ ('sha256:' ~ found[0]) if found else (img.checksum | default('')) }}
+  when: base_vol_check.rc != 0
+
+- name: Stop when the checksum file has no line for the image
+  fail:
+    msg: "{{ img.checksum | regex_replace('^sha256:', '') }} lists no SHA256 for {{ img.url | basename }}"
+  when:
+    - base_vol_check.rc != 0
+    - (img.checksum | default('')) is match('sha256:https?://')
+    - base_img_checksum is match('sha256:https?://')
+
 - name: Download base image
   get_url:
     url: "{{ img.url }}"
     dest: "{{ image_cache }}/{{ platform.image }}.qcow2"
-    checksum: "{{ img.checksum | default(omit) }}"
+    checksum: "{{ base_img_checksum if (base_img_checksum | default('')) else omit }}"
     timeout: 120
   register: base_img_download
   until: base_img_download is succeeded
