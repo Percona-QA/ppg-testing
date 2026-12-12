@@ -11,7 +11,7 @@
   ansible.builtin.set_fact:
     __seed_pgbench_bin: >-
       {{ '/usr/pgsql-' + (pg_version_to_install.split('.')[0]) + '/bin/pgbench'
-         if ansible_os_family == 'RedHat' else 'pgbench' }}
+         if ansible_os_family in ['RedHat', 'Suse'] else 'pgbench' }}
 
 - name: Seed pgbench baseline data before upgrade
   become_user: postgres

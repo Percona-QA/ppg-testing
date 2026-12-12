@@ -88,7 +88,7 @@
       when: ansible_os_family == "Debian"
 
     - name: remove Postgresql rpm packages
-      yum:
+      ansible.builtin.package:
         name: "{{ v }} packages {{ w }}"
         state: absent
       vars:
@@ -114,11 +114,11 @@
           - percona-postgresql{{ prev }}-pltcl-debuginfo
           - percona-postgresql{{ prev }}-server-debuginfo
       ignore_errors: true
-      when: ansible_os_family == "RedHat"
+      when: ansible_os_family in ["RedHat", "Suse"]
 
     - name: remove pg_repack rpm packages
-      yum:
+      ansible.builtin.package:
         name: percona-pg_repack{{ prev }}
         state: absent
       ignore_errors: true
-      when: ansible_os_family == "RedHat"
+      when: ansible_os_family in ["RedHat", "Suse"]

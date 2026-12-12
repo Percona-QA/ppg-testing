@@ -43,7 +43,7 @@
   ansible.builtin.set_fact:
     from_telemetry_package_name: "percona-pg-telemetry{{ from_major_version }}"
     to_telemetry_package_name: "percona-pg-telemetry{{ to_major_version }}"
-    to_server_package_name: "{{ 'percona-postgresql' + to_major_version + '-server' if ansible_facts['os_family'] == 'RedHat' else 'percona-postgresql-' + to_major_version }}"
+    to_server_package_name: "{{ 'percona-postgresql' + to_major_version + '-server' if ansible_facts['os_family'] in ['RedHat', 'Suse'] else 'percona-postgresql-' + to_major_version }}"
 
 - name: Print upgrade telemetry-packaging summary
   ansible.builtin.debug:
@@ -63,7 +63,7 @@
   register: to_telemetry_status_rpm
   ignore_errors: true
   changed_when: false
-  when: ansible_facts['os_family'] == 'RedHat'
+  when: ansible_facts['os_family'] in ['RedHat', 'Suse']
 
 - name: Check "{{ to_telemetry_package_name }}" is installed on Debian/Ubuntu
   # dpkg -l | grep also matches a removed-but-not-purged ("rc") entry --
@@ -76,7 +76,7 @@
 
 - name: Normalize "{{ to_telemetry_package_name }}" install status across OS families
   ansible.builtin.set_fact:
-    to_telemetry_status: "{{ to_telemetry_status_rpm if ansible_facts['os_family'] == 'RedHat' else to_telemetry_status_deb }}"
+    to_telemetry_status: "{{ to_telemetry_status_rpm if ansible_facts['os_family'] in ['RedHat', 'Suse'] else to_telemetry_status_deb }}"
 
 - name: Fail if "{{ to_telemetry_package_name }}" is not installed after upgrade
   ansible.builtin.fail:
@@ -93,7 +93,7 @@
   register: agent_status_rpm
   ignore_errors: true
   changed_when: false
-  when: ansible_facts['os_family'] == 'RedHat'
+  when: ansible_facts['os_family'] in ['RedHat', 'Suse']
 
 - name: Check percona-telemetry-agent install status on Debian/Ubuntu
   ansible.builtin.shell: dpkg-query -W -f='${Status}\n' percona-telemetry-agent 2>/dev/null | grep "ok installed"
@@ -104,7 +104,7 @@
 
 - name: Normalize percona-telemetry-agent install status across OS families
   ansible.builtin.set_fact:
-    agent_status: "{{ agent_status_rpm if ansible_facts['os_family'] == 'RedHat' else agent_status_deb }}"
+    agent_status: "{{ agent_status_rpm if ansible_facts['os_family'] in ['RedHat', 'Suse'] else agent_status_deb }}"
 
 - name: Fail if percona-telemetry-agent did not survive a hard-dep -> weak-dep upgrade
   ansible.builtin.fail:
@@ -140,7 +140,7 @@
   ignore_errors: true
   changed_when: false
   when:
-    - ansible_facts['os_family'] == 'RedHat'
+    - ansible_facts['os_family'] in ['RedHat', 'Suse']
     - from_major_version != to_major_version
 
 - name: Check "{{ from_telemetry_package_name }}" is still installed on Debian/Ubuntu (major upgrade)
@@ -160,7 +160,7 @@
       (pg_upgrade); the old major's packages should be untouched.
   when:
     - from_major_version != to_major_version
-    - ansible_facts['os_family'] == 'RedHat'
+    - ansible_facts['os_family'] in ['RedHat', 'Suse']
     - from_telemetry_status_rpm.rc is defined
     - from_telemetry_status_rpm.rc != 0
 
@@ -184,14 +184,14 @@
     cmd: rpm -q --requires "{{ to_server_package_name }}"
   register: to_server_requires
   changed_when: false
-  when: ansible_facts['os_family'] == 'RedHat'
+  when: ansible_facts['os_family'] in ['RedHat', 'Suse']
 
 - name: Get "{{ to_server_package_name }}" weak Recommends (RedHat)
   ansible.builtin.command:
     cmd: rpm -q --recommends "{{ to_server_package_name }}"
   register: to_server_recommends
   changed_when: false
-  when: ansible_facts['os_family'] == 'RedHat'
+  when: ansible_facts['os_family'] in ['RedHat', 'Suse']
 
 - name: Get "{{ to_server_package_name }}" Depends (Debian)
   ansible.builtin.shell: dpkg-query -W -f='${Depends}\n' "{{ to_server_package_name }}"
@@ -211,7 +211,7 @@
       {{ to_server_package_name }} still lists {{ to_telemetry_package_name }}
       under Requires: {{ to_server_requires.stdout }}.
   when:
-    - ansible_facts['os_family'] == 'RedHat'
+    - ansible_facts['os_family'] in ['RedHat', 'Suse']
     - to_weak_dependency_expected
     - to_telemetry_package_name in to_server_requires.stdout
 
@@ -221,7 +221,7 @@
       {{ to_server_package_name }} does not list {{ to_telemetry_package_name }}
       under Recommends: {{ to_server_recommends.stdout }}.
   when:
-    - ansible_facts['os_family'] == 'RedHat'
+    - ansible_facts['os_family'] in ['RedHat', 'Suse']
     - to_weak_dependency_expected
     - to_telemetry_package_name not in to_server_recommends.stdout
 
@@ -258,7 +258,7 @@
     msg:
       "{{ to_server_package_name }} Requires": "{{ to_server_requires.stdout_lines }}"
       "{{ to_server_package_name }} Recommends": "{{ to_server_recommends.stdout_lines }}"
-  when: ansible_facts['os_family'] == 'RedHat'
+  when: ansible_facts['os_family'] in ['RedHat', 'Suse']
 
 - name: Print "{{ to_server_package_name }}" specs (Debian)
   ansible.builtin.debug:

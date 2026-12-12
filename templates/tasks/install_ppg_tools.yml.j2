@@ -351,7 +351,24 @@
     ansible.builtin.package:
       name: "percona-pgpool-II-pg{{ pg_version_to_install | string | regex_replace('\\..*$', '') }}*"
       state: absent
-    when: ansible_os_family in ["RedHat", "Suse"]
+    when: ansible_os_family == "RedHat"
+
+  # Ansible's zypper module only removes packages named exactly, so a
+  # wildcard removes nothing there: list them with rpm (which globs) first.
+  - name: Find the pgpool packages of the old major SUSE
+    ansible.builtin.command:
+      cmd: rpm -qa --qf '%{NAME}\n' "percona-pgpool-II-pg{{ (pg_version_to_install | string).split('.')[0] }}*"
+    register: old_major_pgpool_suse
+    changed_when: false
+    when: ansible_os_family == "Suse"
+
+  - name: Remove the pgpool packages of the old major SUSE
+    ansible.builtin.package:
+      name: "{{ old_major_pgpool_suse.stdout_lines }}"
+      state: absent
+    when:
+      - ansible_os_family == "Suse"
+      - old_major_pgpool_suse.stdout_lines | length > 0
 
 <% endif %>
   - name: Install percona-pgpool RHEL
