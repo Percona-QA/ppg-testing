@@ -229,11 +229,31 @@
 - name: Confirm "{{ telemetry_package_name }}" is back after restoring the default install state
   ansible.builtin.package_facts:
     manager: auto
+  when: ansible_facts['os_family'] != 'Suse'
 
 - name: Fail if "{{ telemetry_package_name }}" was not restored
   ansible.builtin.fail:
     msg: "{{ telemetry_package_name }} was not reinstalled after the opt-out test."
-  when: telemetry_package_name not in ansible_facts.packages
+  when:
+    - ansible_facts['os_family'] != 'Suse'
+    - telemetry_package_name not in ansible_facts.packages
+
+# package_facts needs python's rpm module, which SUSE's minimal images don't
+# ship; ask rpm directly there.
+- name: Confirm "{{ telemetry_package_name }}" is back after restoring the default install state (SUSE)
+  ansible.builtin.command:
+    cmd: rpm -q "{{ telemetry_package_name }}"
+  register: telemetry_restored_suse
+  changed_when: false
+  failed_when: false
+  when: ansible_facts['os_family'] == 'Suse'
+
+- name: Fail if "{{ telemetry_package_name }}" was not restored (SUSE)
+  ansible.builtin.fail:
+    msg: "{{ telemetry_package_name }} was not reinstalled after the opt-out test."
+  when:
+    - ansible_facts['os_family'] == 'Suse'
+    - telemetry_restored_suse.rc != 0
 
 - name: Restore percona_pg_telemetry in shared_preload_libraries
   when: telemetry_is_preloaded
