@@ -22,20 +22,20 @@
 
 - name: Set service name based on the operating system
   set_fact:
-    postgresql_service_name: "{{ 'postgresql-' + major_version if ansible_facts['os_family'] == 'RedHat' else 'postgresql' }}"
+    postgresql_service_name: "{{ 'postgresql-' + major_version if ansible_facts['os_family'] in ['RedHat', 'Suse'] else 'postgresql' }}"
 
 - name: Set PostgreSQL configuration file path based on the operating system
   set_fact:
-    postgresql_conf_path: "{{ '/var/lib/pgsql/' + major_version + '/data/postgresql.conf' if ansible_facts['os_family'] == 'RedHat' else '/etc/postgresql/'+ major_version + '/main/postgresql.conf' }}"
+    postgresql_conf_path: "{{ '/var/lib/pgsql/' + major_version + '/data/postgresql.conf' if ansible_facts['os_family'] in ['RedHat', 'Suse'] else '/etc/postgresql/'+ major_version + '/main/postgresql.conf' }}"
 
 - name: Set percona-telemetry-agent configuration file path based on the operating system
   set_fact:
-    telemetry_conf_path: "{{ '/etc/sysconfig/percona-telemetry-agent' if ansible_facts['os_family'] == 'RedHat' else '/etc/default/percona-telemetry-agent' }}"
+    telemetry_conf_path: "{{ '/etc/sysconfig/percona-telemetry-agent' if ansible_facts['os_family'] in ['RedHat', 'Suse'] else '/etc/default/percona-telemetry-agent' }}"
 
 - name: Set package names based on the major version and OS
   set_fact:
     telemetry_package_name: "percona-pg-telemetry{{ major_version }}"
-    server_package_name: "{{ 'percona-postgresql' + major_version + '-server' if ansible_facts['os_family'] == 'RedHat' else 'percona-postgresql-' + major_version }}"
+    server_package_name: "{{ 'percona-postgresql' + major_version + '-server' if ansible_facts['os_family'] in ['RedHat', 'Suse'] else 'percona-postgresql-' + major_version }}"
 
 # PG-2615 only shipped in these per-major minor versions and later; older
 # minors of the same major still carry the old hard-dependency packaging.
@@ -75,7 +75,7 @@
       register: telemetry_status_rpm
       ignore_errors: true
       changed_when: false
-      when: ansible_facts['os_family'] == 'RedHat'
+      when: ansible_facts['os_family'] in ['RedHat', 'Suse']
 
     - name: Check "{{ telemetry_package_name }}" is installed on Debian/Ubuntu
       # dpkg -l | grep also matches a removed-but-not-purged ("rc") entry --
@@ -91,7 +91,7 @@
     # letting later tasks read telemetry_status_rpm/_deb directly.
     - name: Normalize "{{ telemetry_package_name }}" install status across OS families
       ansible.builtin.set_fact:
-        telemetry_status: "{{ telemetry_status_rpm if ansible_facts['os_family'] == 'RedHat' else telemetry_status_deb }}"
+        telemetry_status: "{{ telemetry_status_rpm if ansible_facts['os_family'] in ['RedHat', 'Suse'] else telemetry_status_deb }}"
 
     - name: Fail if "{{ telemetry_package_name }}" is not installed by default
       ansible.builtin.fail:
@@ -116,7 +116,7 @@
       register: telemetry_agent_status_rpm
       ignore_errors: true
       changed_when: false
-      when: ansible_facts['os_family'] == 'RedHat'
+      when: ansible_facts['os_family'] in ['RedHat', 'Suse']
 
     - name: Check percona-telemetry-agent is not installed on Debian/Ubuntu
       ansible.builtin.shell: dpkg-query -W -f='${Status}\n' percona-telemetry-agent 2>/dev/null | grep "ok installed"
@@ -127,7 +127,7 @@
 
     - name: Normalize percona-telemetry-agent install status across OS families
       ansible.builtin.set_fact:
-        telemetry_agent_status: "{{ telemetry_agent_status_rpm if ansible_facts['os_family'] == 'RedHat' else telemetry_agent_status_deb }}"
+        telemetry_agent_status: "{{ telemetry_agent_status_rpm if ansible_facts['os_family'] in ['RedHat', 'Suse'] else telemetry_agent_status_deb }}"
 
     - name: Fail if percona-telemetry-agent was pulled in as a dependency
       ansible.builtin.fail:
@@ -151,21 +151,21 @@
         cmd: rpm -q --requires "{{ server_package_name }}"
       register: server_requires
       changed_when: false
-      when: ansible_facts['os_family'] == 'RedHat'
+      when: ansible_facts['os_family'] in ['RedHat', 'Suse']
 
     - name: Get "{{ server_package_name }}" weak Recommends (RedHat)
       ansible.builtin.command:
         cmd: rpm -q --recommends "{{ server_package_name }}"
       register: server_recommends
       changed_when: false
-      when: ansible_facts['os_family'] == 'RedHat'
+      when: ansible_facts['os_family'] in ['RedHat', 'Suse']
 
     - name: Get "{{ telemetry_package_name }}" strong Requires (RedHat)
       ansible.builtin.command:
         cmd: rpm -q --requires "{{ telemetry_package_name }}"
       register: telemetry_requires
       changed_when: false
-      when: ansible_facts['os_family'] == 'RedHat'
+      when: ansible_facts['os_family'] in ['RedHat', 'Suse']
 
     - name: Get "{{ server_package_name }}" Depends (Debian)
       ansible.builtin.shell: dpkg-query -W -f='${Depends}\n' "{{ server_package_name }}"
@@ -192,7 +192,7 @@
           under Requires: {{ server_requires.stdout }}. It must be a
           Recommends instead.
       when:
-        - ansible_facts['os_family'] == 'RedHat'
+        - ansible_facts['os_family'] in ['RedHat', 'Suse']
         - telemetry_package_name in server_requires.stdout
 
     - name: Fail if "{{ server_package_name }}" does not Recommend "{{ telemetry_package_name }}" (RedHat)
@@ -201,7 +201,7 @@
           {{ server_package_name }} does not list {{ telemetry_package_name }}
           under Recommends: {{ server_recommends.stdout }}.
       when:
-        - ansible_facts['os_family'] == 'RedHat'
+        - ansible_facts['os_family'] in ['RedHat', 'Suse']
         - telemetry_package_name not in server_recommends.stdout
 
     - name: Fail if "{{ telemetry_package_name }}" still requires percona-telemetry-agent (RedHat)
@@ -210,7 +210,7 @@
           {{ telemetry_package_name }} still lists percona-telemetry-agent
           under Requires: {{ telemetry_requires.stdout }}.
       when:
-        - ansible_facts['os_family'] == 'RedHat'
+        - ansible_facts['os_family'] in ['RedHat', 'Suse']
         - "'percona-telemetry-agent' in telemetry_requires.stdout"
 
     - name: Fail if "{{ server_package_name }}" still hard-depends on "{{ telemetry_package_name }}" (Debian)
@@ -259,7 +259,7 @@
           "{{ server_package_name }} Requires": "{{ server_requires.stdout_lines }}"
           "{{ server_package_name }} Recommends": "{{ server_recommends.stdout_lines }}"
           "{{ telemetry_package_name }} Requires": "{{ telemetry_requires.stdout_lines }}"
-      when: ansible_facts['os_family'] == 'RedHat'
+      when: ansible_facts['os_family'] in ['RedHat', 'Suse']
 
     - name: Print "{{ server_package_name }}"/"{{ telemetry_package_name }}" dependency specs (Debian)
       ansible.builtin.debug:
@@ -304,24 +304,24 @@
         cmd: rpm -q "{{ telemetry_package_name }}"
       register: telemetry_status
       ignore_errors: true
-      when: ansible_facts['os_family'] == 'RedHat'
+      when: ansible_facts['os_family'] in ['RedHat', 'Suse']
 
     - name: Check percona-telemetry-agent is installed on RedHat
       ansible.builtin.command:
         cmd: rpm -q percona-telemetry-agent
       register: telemetry_agent_status
       ignore_errors: true
-      when: ansible_facts['os_family'] == 'RedHat'
+      when: ansible_facts['os_family'] in ['RedHat', 'Suse']
 
     - name: Print results for "{{ telemetry_package_name }}" on RedHat
       ansible.builtin.debug:
         msg: "{{ telemetry_package_name }} package installation: {{ telemetry_status.stdout }}"
-      when: ansible_facts['os_family'] == 'RedHat'
+      when: ansible_facts['os_family'] in ['RedHat', 'Suse']
 
     - name: Print results for percona-telemetry-agent on RedHat
       ansible.builtin.debug:
         msg: "percona-telemetry-agent package installation: {{ telemetry_agent_status.stdout }}"
-      when: ansible_facts['os_family'] == 'RedHat'
+      when: ansible_facts['os_family'] in ['RedHat', 'Suse']
 
     - name: Check if "{{ telemetry_package_name }}" is installed on Debian/Ubuntu
       # dpkg -l | grep also matches a removed-but-not-purged ("rc") entry --
@@ -494,7 +494,7 @@
       vars:
         svc_name: percona-telemetry-agent
         svc_state: started
-        log_search_dir: "{{ '/var/lib/pgsql' if ansible_os_family == 'RedHat' else '/var/log/postgresql' }}"
+        log_search_dir: "{{ '/var/lib/pgsql' if ansible_os_family in ['RedHat', 'Suse'] else '/var/log/postgresql' }}"
 
     - name: Check if telemetry-agent service is running
       ansible.builtin.systemd:

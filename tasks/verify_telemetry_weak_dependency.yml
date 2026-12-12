@@ -25,16 +25,16 @@
 
 - name: Set service name based on the operating system
   set_fact:
-    postgresql_service_name: "{{ 'postgresql-' + major_version if ansible_facts['os_family'] == 'RedHat' else 'postgresql' }}"
+    postgresql_service_name: "{{ 'postgresql-' + major_version if ansible_facts['os_family'] in ['RedHat', 'Suse'] else 'postgresql' }}"
 
 - name: Set package names based on the major version and OS
   set_fact:
     telemetry_package_name: "percona-pg-telemetry{{ major_version }}"
-    server_package_name: "{{ 'percona-postgresql' + major_version + '-server' if ansible_facts['os_family'] == 'RedHat' else 'percona-postgresql-' + major_version }}"
+    server_package_name: "{{ 'percona-postgresql' + major_version + '-server' if ansible_facts['os_family'] in ['RedHat', 'Suse'] else 'percona-postgresql-' + major_version }}"
 
 - name: Set PostgreSQL configuration file path based on the operating system
   set_fact:
-    postgresql_conf_path: "{{ '/var/lib/pgsql/' + major_version + '/data/postgresql.conf' if ansible_facts['os_family'] == 'RedHat' else '/etc/postgresql/' + major_version + '/main/postgresql.conf' }}"
+    postgresql_conf_path: "{{ '/var/lib/pgsql/' + major_version + '/data/postgresql.conf' if ansible_facts['os_family'] in ['RedHat', 'Suse'] else '/etc/postgresql/' + major_version + '/main/postgresql.conf' }}"
 
 # If percona_pg_telemetry is configured in shared_preload_libraries (e.g. by
 # install_ppgNN_tools.yml earlier in this same play), removing the package
@@ -81,7 +81,7 @@
 
 - name: Confirm "{{ server_package_name }}" survives removing "{{ telemetry_package_name }}"
   ansible.builtin.command:
-    cmd: "{{ 'rpm -q ' ~ server_package_name if ansible_facts['os_family'] == 'RedHat' else 'dpkg -s ' ~ server_package_name }}"
+    cmd: "{{ 'rpm -q ' ~ server_package_name if ansible_facts['os_family'] in ['RedHat', 'Suse'] else 'dpkg -s ' ~ server_package_name }}"
   register: server_after_removal
   changed_when: false
 
@@ -95,6 +95,12 @@
     cmd: "dnf reinstall -y --setopt=install_weak_deps=False {{ server_package_name }}"
   become: true
   when: ansible_facts['os_family'] == 'RedHat'
+
+- name: Reinstall "{{ server_package_name }}" with weak dependencies disabled (SUSE)
+  ansible.builtin.command:
+    cmd: "zypper --non-interactive install --force --no-recommends {{ server_package_name }}"
+  become: true
+  when: ansible_facts['os_family'] == 'Suse'
 
 - name: Reinstall "{{ server_package_name }}" with weak dependencies disabled (Debian)
   ansible.builtin.command:
@@ -110,7 +116,7 @@
   register: telemetry_after_optout_rpm
   ignore_errors: true
   changed_when: false
-  when: ansible_facts['os_family'] == 'RedHat'
+  when: ansible_facts['os_family'] in ['RedHat', 'Suse']
 
 - name: Check whether "{{ telemetry_package_name }}" is installed on Debian/Ubuntu
   # dpkg -l | grep would also match a package removed-but-not-purged (status
@@ -124,7 +130,7 @@
 
 - name: Normalize "{{ telemetry_package_name }}" post-opt-out status across OS families
   ansible.builtin.set_fact:
-    telemetry_after_optout: "{{ telemetry_after_optout_rpm if ansible_facts['os_family'] == 'RedHat' else telemetry_after_optout_deb }}"
+    telemetry_after_optout: "{{ telemetry_after_optout_rpm if ansible_facts['os_family'] in ['RedHat', 'Suse'] else telemetry_after_optout_deb }}"
 
 # Print the actual package specs unconditionally (not just in a fail
 # message) so a CI log always shows exactly what was checked, whether this
@@ -136,14 +142,14 @@
     cmd: rpm -q --requires "{{ server_package_name }}"
   register: server_requires_after_optout
   changed_when: false
-  when: ansible_facts['os_family'] == 'RedHat'
+  when: ansible_facts['os_family'] in ['RedHat', 'Suse']
 
 - name: Get "{{ server_package_name }}" Recommends after the reinstall (RedHat)
   ansible.builtin.command:
     cmd: rpm -q --recommends "{{ server_package_name }}"
   register: server_recommends_after_optout
   changed_when: false
-  when: ansible_facts['os_family'] == 'RedHat'
+  when: ansible_facts['os_family'] in ['RedHat', 'Suse']
 
 - name: Get "{{ server_package_name }}" Depends after the reinstall (Debian)
   ansible.builtin.shell: dpkg-query -W -f='${Depends}\n' "{{ server_package_name }}"
@@ -163,7 +169,7 @@
       "{{ telemetry_package_name }} (rpm -q)": "{{ telemetry_after_optout.stdout | default('not installed') }}"
       "{{ server_package_name }} Requires": "{{ server_requires_after_optout.stdout_lines }}"
       "{{ server_package_name }} Recommends": "{{ server_recommends_after_optout.stdout_lines }}"
-  when: ansible_facts['os_family'] == 'RedHat'
+  when: ansible_facts['os_family'] in ['RedHat', 'Suse']
 
 - name: Print "{{ telemetry_package_name }}"/"{{ server_package_name }}" specs after the reinstall (Debian)
   ansible.builtin.debug:
@@ -206,6 +212,12 @@
     cmd: "dnf install -y {{ telemetry_package_name }}"
   become: true
   when: ansible_facts['os_family'] == 'RedHat'
+
+- name: Reinstall "{{ telemetry_package_name }}" to restore the default install state (SUSE)
+  ansible.builtin.command:
+    cmd: "zypper --non-interactive install {{ telemetry_package_name }}"
+  become: true
+  when: ansible_facts['os_family'] == 'Suse'
 
 - name: Reinstall "{{ telemetry_package_name }}" to restore the default install state (Debian)
   ansible.builtin.apt:

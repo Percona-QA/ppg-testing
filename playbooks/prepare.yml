@@ -26,6 +26,18 @@
       until: rocky_repo_pin is succeeded
       when: ansible_distribution == "Rocky"
 
+    # SUSE's minimal cloud images set solver.onlyRequires = true, so zypper
+    # never installs recommended packages there. A regular install leaves it
+    # off, and users get the recommended packages (on PG 14-17 the server
+    # recommends percona-pg-telemetry, whose library is preloaded). Turn it
+    # off so the VM installs what a user's machine would.
+    - name: Let zypper install recommended packages (SUSE cloud images turn it off)
+      ansible.builtin.lineinfile:
+        path: /etc/zypp/zypp.conf
+        regexp: '^#?\s*solver\.onlyRequires\s*='
+        line: 'solver.onlyRequires = false'
+      when: ansible_os_family == "Suse"
+
     - name: setup ca-certificates release
       yum:
         name: ca-certificates

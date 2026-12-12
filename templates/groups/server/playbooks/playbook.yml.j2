@@ -3,5 +3,13 @@
   hosts: all
   become: true
   become_method: sudo
+  # Ansible's zypper module adds --no-recommends unless told otherwise. Plain
+  # zypper (and dnf, apt) install recommended packages, so match what a user
+  # gets: on PG 14-17 the server recommends percona-pg-telemetry, whose
+  # library is in shared_preload_libraries. ansible.builtin.package applies
+  # these defaults when it picks zypper.
+  module_defaults:
+    community.general.zypper:
+      disable_recommends: false
   roles:
     - role: {{ name }}
