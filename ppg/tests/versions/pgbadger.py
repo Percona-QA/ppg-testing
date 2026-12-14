@@ -69,5 +69,5 @@ pgbadger = {
     "17.12": {"version": "13.3", "binary_version": "pgBadger version 13.3"},
     "18.6": {"version": "13.2", "binary_version": "pgBadger version 13.2"},
     "18.7": {"version": "13.3", "binary_version": "pgBadger version 13.3"},
-    "19.0": {"version": "13.2", "binary_version": "pgBadger version 13.2"},
+    "19.0": {"version": "13.3", "binary_version": "pgBadger version 13.3"},
 }

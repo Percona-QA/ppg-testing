@@ -40,5 +40,5 @@ pgvector = {
     "17.12": {"version": "0.8.7", "extension_version": "0.8.7"},
     "18.6": {"version": "0.8.6", "extension_version": "0.8.6"},
     "18.7": {"version": "0.8.7", "extension_version": "0.8.7"},
-    "19.0": {"version": "0.8.6", "extension_version": "0.8.6"},
+    "19.0": {"version": "0.8.7", "extension_version": "0.8.7"},
 }

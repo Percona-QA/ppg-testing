@@ -60,5 +60,5 @@ pgpool = {
     "17.12": {"version": "4.7.3", "binary_version": "4.7.3"},
     "18.6": {"version": "4.7.2", "binary_version": "4.7.2"},
     "18.7": {"version": "4.7.3", "binary_version": "4.7.3"},
-    "19.0": {"version": "4.7.2", "binary_version": "4.7.2"},
+    "19.0": {"version": "4.7.3", "binary_version": "4.7.3"},
 }

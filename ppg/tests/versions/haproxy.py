@@ -66,5 +66,5 @@ haproxy = {
     "17.12": {"version": "2.8.31", "binary_version": "2.8.31"},
     "18.6": {"version": "2.8.27", "binary_version": "2.8.27"},
     "18.7": {"version": "2.8.31", "binary_version": "2.8.31"},
-    "19.0": {"version": "2.8.27", "binary_version": "2.8.27"},
+    "19.0": {"version": "2.8.31", "binary_version": "2.8.31"},
 }
