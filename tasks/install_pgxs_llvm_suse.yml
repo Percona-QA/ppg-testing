@@ -1,0 +1,30 @@
+---
+# SUSE: PGXS compiles an extension's JIT bitcode with the clang and llvm-lto
+# that PostgreSQL's Makefile.global names, so a setup group that builds an
+# extension needs exactly those. zypper can install a package by a file it
+# ships, so ask it for those paths. Needs major_version.
+  - name: Install the clang and llvm-lto that PostgreSQL's Makefile.global names (SUSE)
+    shell: |
+      set -uo pipefail
+      MG="$(dirname "$(/usr/pgsql-{{ major_version }}/bin/pg_config --pgxs)")/../Makefile.global"
+      [ -f "$MG" ] || { echo "Makefile.global not found at $MG; skipping"; exit 0; }
+      LLVM_BIN=$(awk -F= '/^LLVM_BINPATH/{gsub(/ /,"",$2); print $2; exit}' "$MG")
+      CLANG=$(awk -F= '/^CLANG[ \t]*=/{gsub(/ /,"",$2); print $2; exit}' "$MG")
+      if [ -z "$LLVM_BIN" ]; then
+        echo "with_llvm not enabled (no LLVM_BINPATH); nothing to do"; exit 0
+      fi
+      echo "Makefile.global: CLANG=$CLANG LLVM_BINPATH=$LLVM_BIN"
+      for f in "$CLANG" "$LLVM_BIN/llvm-lto"; do
+        [ -n "$f" ] || continue
+        command -v "$f" >/dev/null && { echo "$f already present"; continue; }
+        zypper -n install "$f" || exit 1
+      done
+    args:
+      executable: /bin/bash
+    become: true
+    register: suse_pgxs_llvm
+    when: ansible_os_family == "Suse"
+
+  - debug:
+      var: suse_pgxs_llvm.stdout_lines
+    when: ansible_os_family == "Suse"

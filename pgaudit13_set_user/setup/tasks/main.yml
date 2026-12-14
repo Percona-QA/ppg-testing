@@ -52,6 +52,44 @@
     - git
   environment:
     PERCONA_TELEMETRY_URL: "https://check-dev.percona.com/v1/telemetry/GenericReport"
+  when: ansible_os_family == "RedHat"
+
+# zypper skips recommended packages unless told otherwise, and PG 14-17 need
+# the recommended percona-pg-telemetry to start. The clang that matches the
+# server comes from install_pgxs_llvm_suse.yml below.
+- name: install Percona Platform for PostgreSQL rpm packages (SUSE)
+  community.general.zypper:
+    name: "{{ packages }}"
+    state: latest
+    update_cache: yes
+    disable_recommends: false
+  vars:
+    packages:
+    - percona-postgresql-client-common
+    - percona-postgresql-common
+    - percona-postgresql-common-dev
+    - percona-postgresql{{ major_version }}
+    - percona-postgresql{{ major_version }}-contrib
+    - percona-postgresql{{ major_version }}-devel
+    - percona-postgresql{{ major_version }}-libs
+    - percona-postgresql{{ major_version }}-llvmjit
+    - percona-postgresql{{ major_version }}-plperl
+    - percona-postgresql{{ major_version }}-plpython3
+    - percona-postgresql{{ major_version }}-pltcl
+    - percona-postgresql{{ major_version }}-server
+    - percona-postgresql{{ major_version }}-test
+    - openssl-devel
+    - gcc
+    - readline-devel
+    - make
+    - git
+  environment:
+    PERCONA_TELEMETRY_URL: "https://check-dev.percona.com/v1/telemetry/GenericReport"
+  when: ansible_os_family == "Suse"
+
+- name: Install the toolchain for building set_user (SUSE)
+  include_tasks: ../../../../tasks/install_pgxs_llvm_suse.yml
+  when: ansible_os_family == "Suse"
 
 - name: Initialize Postgres RHEL
   become: true
@@ -70,6 +108,14 @@
     name: percona-pgaudit{{ major_version }}_set_user
     state: latest
     update_cache: yes
+  when: ansible_os_family == "RedHat"
+
+- name: Install percona-pgaudit{{ major_version }}_set_user (SUSE)
+  community.general.zypper:
+    name: percona-pgaudit{{ major_version }}_set_user
+    state: latest
+    update_cache: yes
+  when: ansible_os_family == "Suse"
 
 # pg_tde (pg_tde/tde/tasks/redhat_depends.yml) hit the exact same problem
 # building from source on RHEL9: CFLAGS inherited from `pg_config --cflags`
@@ -106,7 +152,7 @@
     source /opt/rh/gcc-toolset-14/enable
     {% endif %}
     set -o pipefail
-    make USE_PGXS=1
+    make USE_PGXS=1 PG_CONFIG=/usr/pgsql-{{ major_version }}/bin/pg_config
   args:
     chdir: "/tmp/set_user"
     executable: /bin/bash
@@ -145,7 +191,7 @@
     source /opt/rh/gcc-toolset-14/enable
     {% endif %}
     set -o pipefail
-    make installcheck USE_PGXS=1
+    make installcheck USE_PGXS=1 PG_CONFIG=/usr/pgsql-{{ major_version }}/bin/pg_config
   args:
     chdir: "/tmp/set_user"
     executable: /bin/bash

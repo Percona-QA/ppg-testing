@@ -33,6 +33,27 @@
       - percona-postgresql{{ major_version }}-server
     environment:
       PERCONA_TELEMETRY_URL: "https://check-dev.percona.com/v1/telemetry/GenericReport"
+    when: ansible_os_family == "RedHat"
+
+  # zypper skips recommended packages unless told otherwise, and PG 14-17
+  # need the recommended percona-pg-telemetry to start
+  - name: install Percona Platform for PostgreSQL rpm packages (SUSE)
+    community.general.zypper:
+      name: "{{ packages }}"
+      state: latest
+      update_cache: yes
+      disable_recommends: false
+    vars:
+      packages:
+      - percona-postgresql-client-common
+      - percona-postgresql-common
+      - percona-postgresql{{ major_version }}
+      - percona-postgresql{{ major_version }}-contrib
+      - percona-postgresql{{ major_version }}-libs
+      - percona-postgresql{{ major_version }}-server
+    environment:
+      PERCONA_TELEMETRY_URL: "https://check-dev.percona.com/v1/telemetry/GenericReport"
+    when: ansible_os_family == "Suse"
 
   - name: initDB Postgres instance 1 (primary)
     become_user: postgres
@@ -55,6 +76,18 @@
       packages:
         - percona-pgpool-II-pg{{ major_version }}
         - percona-pgpool-II-pg{{ major_version }}-extensions
+    when: ansible_os_family == "RedHat"
+
+  - name: Install percona-pgpool (SUSE)
+    community.general.zypper:
+      name: "{{ packages }}"
+      state: latest
+      update_cache: yes
+    vars:
+      packages:
+        - percona-pgpool-II-pg{{ major_version }}
+        - percona-pgpool-II-pg{{ major_version }}-extensions
+    when: ansible_os_family == "Suse"
 
   - name: Copy pgpool.conf
     copy:

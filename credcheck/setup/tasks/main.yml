@@ -7,15 +7,9 @@
   - name: Configure repository
     include_tasks: ../../../../tasks/enable_repo.yml
 
-  # percona-postgresql<N>-devel requires perl(IPC::Run), which is only in CRB
-  - name: Install Percona Server for PostgreSQL and the credcheck package
-    yum:
-      name: "{{ packages }}"
-      state: latest
-      enablerepo: crb
-      update_cache: yes
-    vars:
-      packages:
+  - name: Packages under test
+    set_fact:
+      credcheck_packages:
       - percona-postgresql-client-common
       - percona-postgresql-common
       - percona-postgresql{{ major_version }}
@@ -26,6 +20,25 @@
       - percona-postgresql{{ major_version }}-llvmjit
       - percona-credcheck{{ major_version }}
       - percona-credcheck{{ major_version }}-llvmjit
+
+  # percona-postgresql<N>-devel requires perl(IPC::Run), which is only in CRB
+  - name: Install Percona Server for PostgreSQL and the credcheck package
+    yum:
+      name: "{{ credcheck_packages }}"
+      state: latest
+      enablerepo: crb
+      update_cache: yes
+    when: ansible_os_family == "RedHat"
+
+  # zypper skips recommended packages unless told otherwise, and PG 14-17
+  # need the recommended percona-pg-telemetry to start
+  - name: Install Percona Server for PostgreSQL and the credcheck package (SUSE)
+    community.general.zypper:
+      name: "{{ credcheck_packages }}"
+      state: latest
+      update_cache: yes
+      disable_recommends: false
+    when: ansible_os_family == "Suse"
 
   # perl-IPC-Run and prove run the upstream TAP tests (t/)
   - name: Install build dependencies and the TAP test Perl modules
@@ -45,6 +58,26 @@
       - openssl-devel
       - sudo
       - acl
+    when: ansible_os_family == "RedHat"
+
+  # prove comes with SUSE's perl package
+  - name: Install build dependencies and the TAP test Perl modules (SUSE)
+    community.general.zypper:
+      name: "{{ packages }}"
+      state: present
+      update_cache: yes
+    vars:
+      packages:
+      - make
+      - gcc
+      - git
+      - perl
+      - perl-IPC-Run
+      - krb5-devel
+      - openssl-devel
+      - sudo
+      - acl
+    when: ansible_os_family == "Suse"
 
   # credcheck's Makefile adds -flto, same toolchain fix as postgis/setup
   - name: Install gcc-toolset-14 for CFLAGS/LTO compatibility on RHEL 9
@@ -94,9 +127,15 @@
       executable: /bin/bash
     become: true
     register: credcheck_llvm_setup
+    when: ansible_os_family == "RedHat"
+
+  - name: Same toolchain on SUSE
+    include_tasks: ../../../../tasks/install_pgxs_llvm_suse.yml
+    when: ansible_os_family == "Suse"
 
   - debug:
       var: credcheck_llvm_setup.stdout_lines
+    when: ansible_os_family == "RedHat"
 
   - name: Initialize Postgres RHEL
     become: true
@@ -189,7 +228,8 @@
   # installcheck validates, not a from-source build that would overwrite it.
   - name: Build credcheck from sources (compile-only sanity check)
     shell: |
-      source /opt/rh/gcc-toolset-14/enable
+      # gcc-toolset-14 is only on RHEL 9
+      if [ -f /opt/rh/gcc-toolset-14/enable ]; then source /opt/rh/gcc-toolset-14/enable; fi
       set -o pipefail
       make PG_CONFIG=/usr/pgsql-{{ major_version }}/bin/pg_config 2>&1 | tee /tmp/credcheck-build.log
     args:
@@ -214,7 +254,8 @@
   # the installed package.
   - name: Run the credcheck regression suite against the installed package
     shell: |
-      source /opt/rh/gcc-toolset-14/enable
+      # gcc-toolset-14 is only on RHEL 9
+      if [ -f /opt/rh/gcc-toolset-14/enable ]; then source /opt/rh/gcc-toolset-14/enable; fi
       set -o pipefail
       make installcheck PG_CONFIG=/usr/pgsql-{{ major_version }}/bin/pg_config 2>&1 | tee /tmp/credcheck-installcheck.log
     args:

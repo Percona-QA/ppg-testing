@@ -3,6 +3,10 @@ scenarios:
     os: rhel-9
   arm:
     os: rhel-9-arm
+  # local runs only (Jenkins runs amd and arm): packages from OBS, so run
+  # with USE_OBS_REPO=true
+  leap-16:
+    os: leap-16
 name_pattern: pgpool-rhel9-{scenario}-{build}
 aws:
   size: medium
