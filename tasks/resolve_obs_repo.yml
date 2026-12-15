@@ -72,6 +72,9 @@
       obs_project: "{{ obs_project_override }}"
     when: obs_project_override | length > 0
 
+  # SUSE: OBS builds one SLE_<major> repository against SUSE's SLFO base,
+  # for both SLES and openSUSE Leap of that major (SLE_16 for Leap 16.0 and
+  # SLES 16.0; it replaced openSUSE_Leap_16 on 15 Dec 2026).
   - name: Map distro to OBS repository directory
     ansible.builtin.set_fact:
       obs_repo_dir: >-
@@ -81,8 +84,8 @@
         Ubuntu_{{ ansible_distribution_version }}
         {%- elif ansible_os_family == 'RedHat' -%}
         RockyLinux_{{ ansible_distribution_major_version }}
-        {%- elif ansible_distribution == 'openSUSE Leap' -%}
-        openSUSE_Leap_{{ ansible_distribution_major_version }}
+        {%- elif ansible_distribution in ['openSUSE Leap', 'SLES'] -%}
+        SLE_{{ ansible_distribution_major_version }}
         {%- else -%}
         UNSUPPORTED
         {%- endif -%}
@@ -93,7 +96,7 @@
         Don't know how to map {{ ansible_distribution }}
         {{ ansible_distribution_version }} to an OBS repository directory
         for project {{ obs_project }}. Recognized families: Debian, Ubuntu,
-        RedHat (RHEL/Rocky/OracleLinux), openSUSE Leap.
+        RedHat (RHEL/Rocky/OracleLinux), openSUSE Leap and SLES.
     when: obs_repo_dir == "UNSUPPORTED"
 
   - name: Determine OBS instance hostname
