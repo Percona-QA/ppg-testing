@@ -4,8 +4,27 @@
       major_version: "{{ lookup('env', 'VERSION').split('.')[0].split('-')[1] }}"
       cacheable: true
 
+  # Where the server lives: Debian's packaged cluster, or the RPM layout on SUSE
+  - name: Set Facts - server paths
+    set_fact:
+      PGBIN: "{{ ('/usr/pgsql-' ~ major_version ~ '/bin') if ansible_os_family == 'Suse' else ('/usr/lib/postgresql/' ~ major_version ~ '/bin') }}"
+      pg_conf: "{{ ('/var/lib/pgsql/' ~ major_version ~ '/data/postgresql.conf') if ansible_os_family == 'Suse' else ('/etc/postgresql/' ~ major_version ~ '/main/postgresql.conf') }}"
+      pg_service: "{{ ('postgresql-' ~ major_version) if ansible_os_family == 'Suse' else 'postgresql' }}"
+
   - name: Configure repository
     include_tasks: ../../../../tasks/enable_repo.yml
+
+  # PostGIS is left out on SUSE: its package name carries the PostGIS
+  # version, and pgvector's tests don't use it.
+  - name: Install Percona Server for PostgreSQL, the extensions and the build tools (SUSE)
+    include_tasks: ../../../../tasks/prepare_setup_suse.yml
+    vars:
+      suse_extra_packages:
+      - percona-pgaudit{{ major_version }}
+      - percona-pgaudit{{ major_version }}_set_user
+      - percona-pg_repack{{ major_version }}
+      - percona-pg_stat_monitor{{ major_version }}
+    when: ansible_os_family == "Suse"
 
   - name: Install build dependencies on Debian
     apt:
@@ -37,6 +56,7 @@
         - libz-dev
         - liblz4-dev
         - libreadline6-dev
+    when: ansible_os_family == "Debian"
 
   - name: install Percona Platform for PostgreSQL deb packages
     apt:
@@ -67,6 +87,7 @@
       - percona-postgresql-pltcl-{{ postgres_version }}-dbgsym
     environment:
       PERCONA_TELEMETRY_URL: "https://check-dev.percona.com/v1/telemetry/GenericReport"
+    when: ansible_os_family == "Debian"
 
   - name: Install pgaudit Debian
     apt:
@@ -80,6 +101,7 @@
         - percona-postgresql-{{ postgres_version }}-pgaudit-dbgsym
     environment:
       PERCONA_TELEMETRY_URL: "https://check-dev.percona.com/v1/telemetry/GenericReport"
+    when: ansible_os_family == "Debian"
 
   - name: Install percona-pgaudit{{ postgres_version }}_set_user Debian
     apt:
@@ -93,6 +115,7 @@
         - percona-pgaudit{{ postgres_version }}-set-user-dbgsym
     environment:
       PERCONA_TELEMETRY_URL: "https://check-dev.percona.com/v1/telemetry/GenericReport"
+    when: ansible_os_family == "Debian"
 
   - name: Install pgrepack Debian
     apt:
@@ -106,6 +129,7 @@
         - percona-postgresql-{{ postgres_version }}-repack-dbgsym
     environment:
       PERCONA_TELEMETRY_URL: "https://check-dev.percona.com/v1/telemetry/GenericReport"
+    when: ansible_os_family == "Debian"
 
   - name: Install percona-postgis Debian
     apt:
@@ -122,6 +146,7 @@
         - percona-postgis
     environment:
       PERCONA_TELEMETRY_URL: "https://check-dev.percona.com/v1/telemetry/GenericReport"
+    when: ansible_os_family == "Debian"
 
   - name: Clone pgvector sources
     git:
@@ -138,6 +163,7 @@
       chdir: "/tmp/pgvector"
       params:
         USE_PGXS: 1
+        PG_CONFIG: "{{ PGBIN }}/pg_config"
 
   - name: Install pgvector Debian/Ubuntu Package
     apt:
@@ -147,6 +173,14 @@
     vars:
       packages:
         - percona-postgresql-{{ major_version }}-pgvector
+    when: ansible_os_family == "Debian"
+
+  - name: Install the pgvector package (SUSE)
+    community.general.zypper:
+      name: percona-pgvector_{{ major_version }}
+      state: latest
+      update_cache: yes
+    when: ansible_os_family == "Suse"
 
   - name: Install pg-stat-monitor Debian/Ubuntu Package
     apt:
@@ -157,22 +191,28 @@
       packages:
         - percona-pg-stat-monitor{{ major_version }}
         - percona-pg-stat-monitor{{ major_version }}-dbgsym
+    when: ansible_os_family == "Debian"
+
+  # Debian's server package creates and starts a cluster; on SUSE create it
+  - name: Start Postgres (SUSE)
+    include_tasks: ../../../../tasks/start_ppg_service_suse.yml
+    when: ansible_os_family == "Suse"
 
   - name: Add extensions to postgresql.conf for Debian
     lineinfile:
-      path: /etc/postgresql/{{ major_version }}/main/postgresql.conf
+      path: "{{ pg_conf }}"
       line: shared_preload_libraries = 'pg_stat_monitor'
 
   - name: Stop postgresql service for Debian based
     include_tasks: ../../../../tasks/start_postgres_with_diagnostics.yml
     vars:
-      svc_name: postgresql
+      svc_name: "{{ pg_service }}"
       svc_state: stopped
 
   - name: Start postgresql service for Debian based
     include_tasks: ../../../../tasks/start_postgres_with_diagnostics.yml
     vars:
-      svc_name: postgresql
+      svc_name: "{{ pg_service }}"
       svc_state: started
 
   - debug:
@@ -184,6 +224,7 @@
       chdir: "/tmp/pgvector"
       params:
         USE_PGXS: 1
+        PG_CONFIG: "{{ PGBIN }}/pg_config"
     become_user: postgres
     ignore_errors: true
     register: installcheck
@@ -196,6 +237,7 @@
       chdir: "/tmp/pgvector"
       params:
         USE_PGXS: 1
+        PG_CONFIG: "{{ PGBIN }}/pg_config"
     become_user: postgres
     ignore_errors: true
     register: prove_installcheck

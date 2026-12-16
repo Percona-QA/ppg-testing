@@ -7,12 +7,19 @@
 - name: Set Facts - PG ENV variables
   ansible.builtin.set_fact:
     PGVERSION: "{{ major_version }}"
-    PGBIN:  "/usr/lib/postgresql/{{ major_version }}/bin"
-    PGDATA: "/var/lib/postgresql/{{ major_version }}/test"
+    PGBIN:  "{{ ('/usr/pgsql-' ~ major_version ~ '/bin') if ansible_os_family == 'Suse' else ('/usr/lib/postgresql/' ~ major_version ~ '/bin') }}"
+    PGDATA: "{{ ('/var/lib/pgsql/' ~ major_version ~ '/test') if ansible_os_family == 'Suse' else ('/var/lib/postgresql/' ~ major_version ~ '/test') }}"
     PATH: "$PATH:$PGBIN"
 
 - name: Configure repository
   include_tasks: ../../../../tasks/enable_repo.yml
+
+- name: Install Percona Server for PostgreSQL, pg_repack and the build tools (SUSE)
+  include_tasks: ../../../../tasks/prepare_setup_suse.yml
+  vars:
+    suse_extra_packages:
+    - percona-pg_repack{{ major_version }}
+  when: ansible_os_family == "Suse"
 
 - name: Install Dependencies on Debian
   apt:
@@ -55,6 +62,7 @@
       - liblz4-dev
       - libnuma-dev
       - libzstd-dev
+  when: ansible_os_family == "Debian"
 
 - name: install Percona Platform for PostgreSQL deb packages
   apt:
@@ -85,6 +93,7 @@
     - percona-postgresql-pltcl-{{ major_version }}-dbgsym
   environment:
     PERCONA_TELEMETRY_URL: "https://check-dev.percona.com/v1/telemetry/GenericReport"
+  when: ansible_os_family == "Debian"
 
 - name: Install pg_repack Debian
   apt:
@@ -97,6 +106,7 @@
       - percona-postgresql-{{ major_version }}-repack-dbgsym
   environment:
     PERCONA_TELEMETRY_URL: "https://check-dev.percona.com/v1/telemetry/GenericReport"
+  when: ansible_os_family == "Debian"
 
 - name: Clone pg_repack sources
   git:
@@ -157,12 +167,14 @@
   vars:
     svc_name: postgresql
     svc_state: stopped
+  when: ansible_os_family == "Debian"
 
 - name: Build pg_repack from sources (compile-only sanity check, packaged binary installed above is what installcheck runs against)
   make:
     chdir: "/tmp/pg_repack"
     params:
       USE_PGXS: 1
+      PG_CONFIG: "{{ PGBIN }}/pg_config"
   become_user: postgres
 
 # Deliberately not running `make install` here: the packaged pg_repack
@@ -173,7 +185,7 @@
 - name: Create a symbolic link
   become: true
   ansible.builtin.file:
-    src: /usr/lib/postgresql/{{ major_version }}/bin/pg_repack
+    src: "{{ PGBIN }}/pg_repack"
     dest: /usr/bin/pg_repack
     state: link
 
@@ -212,6 +224,7 @@
     chdir: "/tmp/pg_repack"
     params:
       USE_PGXS: 1
+      PG_CONFIG: "{{ PGBIN }}/pg_config"
   become_user: postgres
   ignore_errors: true
   register: installcheck

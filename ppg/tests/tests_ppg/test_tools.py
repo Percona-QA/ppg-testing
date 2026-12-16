@@ -1463,7 +1463,8 @@ def test_llvmjit_rpm_ownership(host):
 
 def test_llvmjit_statically_linked(host):
     """Strategy 3: Verify llvmjit.so has no dynamic dependency on libLLVM (statically linked).
-    Applies to RHEL-family systems where Percona ships a statically linked LLVM."""
+    Applies to RHEL-family systems where Percona ships a statically linked LLVM.
+    On SUSE, llvmjit.so must instead link to the shared libLLVM and find it."""
     _skip_if_llvmjit_unavailable()
     dist = host.system_info.distribution.lower()
     if not is_rpm(dist):
@@ -1471,6 +1472,16 @@ def test_llvmjit_statically_linked(host):
     so_path = f"{_llvmjit_lib_path(host)}/llvmjit.so"
     result = host.run(f"ldd {so_path}")
     assert result.rc == 0, f"ldd failed on {so_path}: {result.stderr}"
+    if is_suse(dist):
+        # SUSE builds link llvmjit.so to the system's shared libLLVM, as
+        # openSUSE's own postgresql packages do: check it's linked and found.
+        assert "libLLVM" in result.stdout, (
+            f"llvmjit.so isn't linked to libLLVM on SUSE.\nldd output:\n{result.stdout}"
+        )
+        assert "not found" not in result.stdout, (
+            f"llvmjit.so has a library that isn't found.\nldd output:\n{result.stdout}"
+        )
+        return
     assert "libLLVM" not in result.stdout, (
         f"llvmjit.so has a dynamic libLLVM dependency — expected static linking.\n"
         f"ldd output:\n{result.stdout}"

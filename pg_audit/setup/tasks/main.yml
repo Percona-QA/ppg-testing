@@ -7,12 +7,19 @@
 - name: Set Facts - PG ENV variables
   ansible.builtin.set_fact:
     PGVERSION: "{{ major_version }}"
-    PGBIN:  "/usr/lib/postgresql/{{ major_version }}/bin"
-    PGDATA: "/var/lib/postgresql/{{ major_version }}/test"
+    PGBIN:  "{{ ('/usr/pgsql-' ~ major_version ~ '/bin') if ansible_os_family == 'Suse' else ('/usr/lib/postgresql/' ~ major_version ~ '/bin') }}"
+    PGDATA: "{{ ('/var/lib/pgsql/' ~ major_version ~ '/test') if ansible_os_family == 'Suse' else ('/var/lib/postgresql/' ~ major_version ~ '/test') }}"
     PATH: "$PATH:$PGBIN"
 
 - name: Configure repository
   include_tasks: ../../../../tasks/enable_repo.yml
+
+- name: Install Percona Server for PostgreSQL, pg_audit and the build tools (SUSE)
+  include_tasks: ../../../../tasks/prepare_setup_suse.yml
+  vars:
+    suse_extra_packages:
+    - percona-pgaudit{{ major_version }}
+  when: ansible_os_family == "Suse"
 
 - name: Install Dependencies on Debian
   apt:
@@ -44,6 +51,7 @@
       - gnupg2
       - curl
       - lsb-release
+  when: ansible_os_family == "Debian"
 
 - name: install Percona Platform for PostgreSQL deb packages
   apt:
@@ -74,6 +82,7 @@
     - percona-postgresql-pltcl-{{ major_version }}-dbgsym
   environment:
     PERCONA_TELEMETRY_URL: "https://check-dev.percona.com/v1/telemetry/GenericReport"
+  when: ansible_os_family == "Debian"
 
 - name: Install pgaudit Debian
   apt:
@@ -87,6 +96,7 @@
       - percona-postgresql-{{ major_version }}-pgaudit-dbgsym
   environment:
     PERCONA_TELEMETRY_URL: "https://check-dev.percona.com/v1/telemetry/GenericReport"
+  when: ansible_os_family == "Debian"
 
 - name: Clone pgaudit sources
   git:
@@ -115,12 +125,14 @@
   vars:
     svc_name: postgresql
     svc_state: stopped
+  when: ansible_os_family == "Debian"
 
 - name: Build pgaudit from sources (compile-only sanity check, package build below is what installcheck runs against)
   make:
     chdir: "/tmp/pgaudit"
     params:
       USE_PGXS: 1
+      PG_CONFIG: "{{ PGBIN }}/pg_config"
   become_user: postgres
 
 # Deliberately not running `make install` here: the packaged pgaudit installed
@@ -166,6 +178,7 @@
     chdir: "/tmp/pgaudit"
     params:
       USE_PGXS: 1
+      PG_CONFIG: "{{ PGBIN }}/pg_config"
   become_user: postgres
   environment:
     PG_REGRESS_NO_CORES: "1"

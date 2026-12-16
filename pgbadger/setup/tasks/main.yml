@@ -7,6 +7,14 @@
 - name: Configure repository
   include_tasks: ../../../../tasks/enable_repo.yml
 
+- name: Install Percona Server for PostgreSQL, pgbadger and the build tools (SUSE)
+  include_tasks: ../../../../tasks/prepare_setup_suse.yml
+  vars:
+    suse_extra_packages:
+    - percona-pgbadger
+    - perl-Text-CSV_XS
+  when: ansible_os_family == "Suse"
+
 - name: install additional packages for running tests with apt
   apt:
     name: "{{ packages }}"
@@ -20,6 +28,7 @@
   delay: 10
   register: result
   until: result is not failed
+  when: ansible_os_family == "Debian"
 
 - name: install Percona Platform for PostgreSQL Deb packages
   apt:
@@ -43,18 +52,21 @@
     - percona-postgresql-server-dev-all
   environment:
     PERCONA_TELEMETRY_URL: "https://check-dev.percona.com/v1/telemetry/GenericReport"
+  when: ansible_os_family == "Debian"
 
 - name: Install pgbadger Debian
   apt:
     name: percona-pgbadger
     state: latest
     update_cache: yes
+  when: ansible_os_family == "Debian"
 
 - name: Add user postgres to sudoers
   user:
     name: postgres
     groups: sudo
     append: yes
+  when: ansible_os_family == "Debian"
 
 - name: Clone pgbadger sources
   git:
@@ -85,3 +97,9 @@
   vars:
     svc_name: postgresql
     svc_state: restarted
+  when: ansible_os_family == "Debian"
+
+# Debian's server package creates and starts a cluster; on SUSE create it
+- name: Start Postgres (SUSE)
+  include_tasks: ../../../../tasks/start_ppg_service_suse.yml
+  when: ansible_os_family == "Suse"

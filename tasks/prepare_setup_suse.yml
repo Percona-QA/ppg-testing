@@ -1,0 +1,47 @@
+---
+# SUSE: what a component setup group needs before it builds and tests the
+# component: the PPG server packages plus suse_extra_packages (the packages
+# under test), the build tools, and the clang/llvm-lto PGXS uses for JIT
+# bitcode. Needs major_version. Recommends are on: PG 14-17 need the
+# recommended percona-pg-telemetry to start.
+  - name: Install Percona Server for PostgreSQL and the packages under test (SUSE)
+    community.general.zypper:
+      name: "{{ suse_ppg_packages + (suse_extra_packages | default([])) }}"
+      state: latest
+      update_cache: yes
+      disable_recommends: false
+    vars:
+      suse_ppg_packages:
+      - percona-postgresql-client-common
+      - percona-postgresql-common
+      - percona-postgresql{{ major_version }}
+      - percona-postgresql{{ major_version }}-contrib
+      - percona-postgresql{{ major_version }}-devel
+      - percona-postgresql{{ major_version }}-libs
+      - percona-postgresql{{ major_version }}-server
+      - percona-postgresql{{ major_version }}-plperl
+      - percona-postgresql{{ major_version }}-plpython3
+      - percona-postgresql{{ major_version }}-pltcl
+    environment:
+      PERCONA_TELEMETRY_URL: "https://check-dev.percona.com/v1/telemetry/GenericReport"
+
+  - name: Install build and test tools (SUSE)
+    community.general.zypper:
+      name: "{{ packages }}"
+      state: present
+      update_cache: yes
+    vars:
+      packages:
+      - make
+      - gcc
+      - git
+      - perl
+      - perl-IPC-Run
+      - readline-devel
+      - zlib-devel
+      - openssl-devel
+      - krb5-devel
+      - sudo
+
+  - name: Install the clang and llvm-lto PGXS needs (SUSE)
+    include_tasks: "{{ role_path }}/../../tasks/install_pgxs_llvm_suse.yml"

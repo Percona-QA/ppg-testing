@@ -1,0 +1,16 @@
+---
+# SUSE: create the server's default cluster (/var/lib/pgsql/<major>/data) and
+# start its postgresql-<major> service, the SUSE (RPM) counterpart of the
+# cluster Debian creates and starts when the server package is installed.
+# Needs major_version.
+  - name: Initialize the default PostgreSQL cluster (SUSE)
+    command: /usr/pgsql-{{ major_version }}/bin/postgresql-{{ major_version }}-setup initdb
+    args:
+      creates: /var/lib/pgsql/{{ major_version }}/data/PG_VERSION
+    become: true
+
+  - name: Start postgresql-{{ major_version }} (SUSE)
+    include_tasks: "{{ role_path }}/../../tasks/start_postgres_with_diagnostics.yml"
+    vars:
+      svc_name: postgresql-{{ major_version }}
+      svc_state: started

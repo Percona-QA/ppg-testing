@@ -3,6 +3,10 @@ scenarios:
     os: ubuntu-noble
   arm:
     os: ubuntu-noble-arm
+  # local runs only (Jenkins runs amd and arm): packages from OBS, so run
+  # with USE_OBS_REPO=true
+  leap-16:
+    os: leap-16
 name_pattern: pgvector-unoble-{scenario}-{build}
 aws:
   size: xlarge

@@ -3,6 +3,10 @@ scenarios:
     os: ubuntu-jammy
   arm:
     os: ubuntu-jammy-arm
+  # local runs only (Jenkins runs amd and arm): packages from OBS, so run
+  # with USE_OBS_REPO=true
+  leap-16:
+    os: leap-16
 name_pattern: wal2json-U22-{scenario}-{build}
 aws:
   size: medium
