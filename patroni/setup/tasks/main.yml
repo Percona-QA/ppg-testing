@@ -58,6 +58,36 @@
     - percona-patroni
   environment:
     PERCONA_TELEMETRY_URL: "https://check-dev.percona.com/v1/telemetry/GenericReport"
+  when: ansible_os_family == "RedHat"
+
+# SUSE builds the etcd client for its default python (python313-etcd on
+# Leap 16). Recommends are on: PG 14-17 need the recommended
+# percona-pg-telemetry to start.
+- name: Percona Platform for PostgreSQL rpm packages for SUSE and additional tools
+  community.general.zypper:
+    name: "{{ packages }}"
+    state: latest
+    update_cache: yes
+    disable_recommends: false
+  vars:
+    packages:
+    - percona-postgresql-client-common
+    - percona-postgresql-common
+    - percona-postgresql{{ major_version }}
+    - percona-postgresql{{ major_version }}-contrib
+    - percona-postgresql{{ major_version }}-devel
+    - percona-postgresql{{ major_version }}-libs
+    - percona-postgresql{{ major_version }}-plpython3
+    - percona-postgresql{{ major_version }}-pltcl
+    - percona-postgresql{{ major_version }}-server
+    - openssl-devel
+    - etcd
+    - python313-etcd
+    - percona-haproxy
+    - percona-patroni
+  environment:
+    PERCONA_TELEMETRY_URL: "https://check-dev.percona.com/v1/telemetry/GenericReport"
+  when: ansible_os_family == "Suse"
 
 # - name: Install python3 module - patroni[etcd]
 #   become: true

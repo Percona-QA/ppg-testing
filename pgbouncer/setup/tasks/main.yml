@@ -4,8 +4,47 @@
       major_version: "{{ lookup('env', 'VERSION').split('.')[0].split('-')[1] }}"
       cacheable: true
 
+  - name: Set the server's bin directory
+    set_fact:
+      pg_bin_dir: "{{ ('/usr/pgsql-' ~ major_version ~ '/bin') if ansible_os_family == 'Suse' else ('/usr/lib/postgresql/' ~ major_version ~ '/bin') }}"
+
   - name: Configure repository
     include_tasks: ../../../../tasks/enable_repo.yml
+
+  - name: Install Percona Server for PostgreSQL, percona-pgbouncer and the build tools (SUSE)
+    include_tasks: ../../../../tasks/prepare_setup_suse.yml
+    vars:
+      suse_extra_packages:
+      - percona-pgbouncer
+    when: ansible_os_family == "Suse"
+
+  - name: Install what building and testing pgbouncer needs (SUSE)
+    community.general.zypper:
+      name: "{{ packages }}"
+      state: present
+      update_cache: yes
+    vars:
+      packages:
+        - autoconf
+        - automake
+        - libtool
+        - pkg-config
+        - bison
+        - flex
+        - libevent-devel
+        - c-ares-devel
+        - pam-devel
+        - python313-devel
+        - python313-pip
+        - socat
+    when: ansible_os_family == "Suse"
+
+  # The packaged binary: /usr/sbin/pgbouncer on Debian, found on the PATH on SUSE
+  - name: Find the packaged pgbouncer binary (SUSE)
+    shell: PATH="/usr/sbin:/usr/bin:$PATH" command -v pgbouncer
+    register: suse_pgbouncer_exe
+    changed_when: false
+    when: ansible_os_family == "Suse"
 
   - name: install additional packages for running tests with apt
     apt:
@@ -45,6 +84,7 @@
     delay: 10
     register: result
     until: result is not failed
+    when: ansible_os_family == "Debian"
 
   - name: install Percona Platform for PostgreSQL deb packages
     apt:
@@ -68,6 +108,7 @@
       - percona-postgresql-server-dev-all
     environment:
       PERCONA_TELEMETRY_URL: "https://check-dev.percona.com/v1/telemetry/GenericReport"
+    when: ansible_os_family == "Debian"
 
   - name: Install percona-pgbouncer Debian
     apt:
@@ -80,6 +121,7 @@
         - percona-pgbouncer-dbgsym
     environment:
       PERCONA_TELEMETRY_URL: "https://check-dev.percona.com/v1/telemetry/GenericReport"
+    when: ansible_os_family == "Debian"
 
   - name: Add user postgres to sudoers
     user:
@@ -124,12 +166,13 @@
       chdir: /tmp/pgbouncer
     become_user: postgres
 
+  # SUSE has no pandoc for the man pages, so build only the binary there
   - name: Make pgbouncer
-    shell: make
+    shell: "make {{ 'pgbouncer' if ansible_os_family == 'Suse' else '' }}"
     args:
       chdir: /tmp/pgbouncer
     environment:
-      PATH: "/usr/lib/postgresql/{{ major_version }}/bin:{{ ansible_env.PATH }}"
+      PATH: "{{ pg_bin_dir }}:{{ ansible_env.PATH }}"
     become_user: postgres
 
   # PostgreSQL 19 no longer accepts standard_conforming_strings = off
@@ -175,9 +218,16 @@
     args:
       chdir: /tmp/pgbouncer
       executable: /bin/bash
-    environment:
-      PATH: "/tmp/pgbouncer/validation/bin:/usr/lib/postgresql/{{ major_version }}/bin:{{ ansible_env.PATH }}"
-      BOUNCER_EXE: /usr/sbin/pgbouncer
+    # On SUSE libpq is in the server's lib directory, where psycopg (which
+    # loads libpq itself) wouldn't find it: add LD_LIBRARY_PATH there only
+    environment: "{{ pytest_env | combine(suse_env if ansible_os_family == 'Suse' else {}) }}"
+    vars:
+      pytest_env:
+        PATH: "/tmp/pgbouncer/validation/bin:{{ pg_bin_dir }}:{{ ansible_env.PATH }}"
+        BOUNCER_EXE: /usr/sbin/pgbouncer
+      suse_env:
+        BOUNCER_EXE: "{{ suse_pgbouncer_exe.stdout | default('') }}"
+        LD_LIBRARY_PATH: "/usr/pgsql-{{ major_version }}/lib"
     become_user: postgres
     register: results
 
@@ -186,7 +236,7 @@
       var: results.stdout_lines
 
   - name: Verify packaged percona-pgbouncer binary runs
-    command: pgbouncer --version
+    shell: PATH="/usr/sbin:/usr/bin:$PATH" pgbouncer --version
     register: pgbouncer_version
     changed_when: false
 
