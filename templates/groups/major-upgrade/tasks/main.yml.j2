@@ -243,17 +243,12 @@
     state: absent
   when: (ansible_os_family in ["RedHat", "Suse"] and pg_version_to_install | string is version('{{ remove_conflicting_dev }}', '>=', strict=True))
 
-# SUSE known issue (see templates/tasks/install_ppg.yml.j2): no postgresql-common
 - name: install Percona Platform for PostgreSQL rpm packages for RHEL
   ansible.builtin.package:
-    name: "{{ v }} packages | difference(suse_known_issue_packages if ansible_os_family == 'Suse' else []) {{ w }}"
+    name: "{{ v }} packages {{ w }}"
     state: latest
     update_cache: yes
   vars:
-    suse_known_issue_packages:
-        - percona-postgresql-client-common
-        - percona-postgresql-common
-        - percona-postgresql-common-dev
     packages:
         - percona-postgresql-client-common
         - percona-postgresql-common
