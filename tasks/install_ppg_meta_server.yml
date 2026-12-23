@@ -30,3 +30,11 @@
       state: latest
       update_cache: yes
     when: ansible_os_family == "RedHat"
+
+  - name: Install Postgresql Server meta package SUSE
+    community.general.zypper:
+      name: percona-ppg-server{{ version }}
+      state: latest
+      update_cache: yes
+      disable_recommends: false
+    when: ansible_os_family == "Suse"

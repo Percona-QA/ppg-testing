@@ -5,7 +5,7 @@
   become_method: sudo
   tasks:
     - name: remove Postgresql rpm packages
-      yum:
+      ansible.builtin.package:
         name: "{{ '{{' }} packages {{ '}}' }}"
         state: absent
       vars:
@@ -17,4 +17,4 @@
           - percona-pg-stat-monitor{{ major }}
           - percona-pgaudit
           - percona-pg_repack{{ major }}
-      when: ansible_os_family == "RedHat"
+      when: ansible_os_family in ["RedHat", "Suse"]

@@ -3,5 +3,11 @@
   hosts: all
   become: true
   become_method: sudo
+  # Ansible's zypper module adds --no-recommends unless told otherwise; match
+  # what a user gets, as in the server group (PG 14-17 need the recommended
+  # percona-pg-telemetry to start).
+  module_defaults:
+    community.general.zypper:
+      disable_recommends: false
   roles:
     - role: {{ name }}

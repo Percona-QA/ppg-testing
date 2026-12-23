@@ -13,6 +13,9 @@ testinfra_hosts = testinfra.utils.ansible_runner.AnsibleRunner(
 
 RPM_PACKAGES = ['percona-patroni', 'etcd', 'percona-haproxy', 'python3.12-etcd']
 DEB_PACKAGES = ['percona-patroni', 'etcd', 'percona-haproxy', 'etcd-client', 'etcd-server']
+SUSE_DISTS = ["opensuse-leap", "sles"]
+# python etcd client package per SUSE major release (default python's prefix)
+SUSE_ETCD_CLIENT = {"16": "python313-etcd"}
 
 pg_versions = settings.get_settings(os.environ['MOLECULE_SCENARIO_NAME'])[os.getenv("VERSION")]
 
@@ -39,7 +42,7 @@ PATRONI_PYTHON312_MIN_VERSIONS = {
 @pytest.mark.parametrize("package", DEB_PACKAGES)
 def test_deb_package_is_installed(host, package):
     ds = host.system_info.distribution
-    if ds.lower() in ["redhat", "centos", "rhel", "rocky", "ol"]:
+    if ds.lower() not in ["debian", "ubuntu"]:
         pytest.skip("This test only for Debian based platforms")
     #if package == 'etcd' and host.system_info.distribution == "debian" and host.system_info.release == '12':
     #    pytest.skip("This test not for Debian 12")
@@ -62,6 +65,9 @@ def test_rpm_package_is_installed(host, package):
         ds = host.system_info.distribution
         if ds in ["debian", "ubuntu"]:
             pytest.skip("This test only for RHEL based platforms")
+        # SUSE builds the etcd client for its own default python
+        if package == "python3.12-etcd" and ds.lower() in SUSE_DISTS:
+            package = SUSE_ETCD_CLIENT.get(host.system_info.release.split(".")[0], package)
         pkg = host.package(package)
         assert pkg.is_installed
         expected = EXPECTED_VERSIONS.get(package)

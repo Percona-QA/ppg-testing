@@ -23,7 +23,7 @@ DEB_PACKAGES = [
 @pytest.mark.parametrize("package", DEB_PACKAGES)
 def test_deb_package_is_installed(host, package):
     ds = host.system_info.distribution
-    if ds.lower() in ["redhat", "centos", "rhel", "rocky", "ol"]:
+    if ds.lower() not in ["debian", "ubuntu"]:
         pytest.skip("This test only for Debian based platforms")
     pkg = host.package(package)
     assert pkg.is_installed
