@@ -8,8 +8,22 @@ testinfra_hosts = testinfra.utils.ansible_runner.AnsibleRunner(
     os.environ['MOLECULE_INVENTORY_FILE']).get_hosts('all')
 
 MAJOR_VERSION = os.environ['VERSION'].split('.')[0].split('-')[1]
-PGDATA = "/var/lib/postgresql/{}/main".format(MAJOR_VERSION)
 STANZA = "test"
+SUSE_DISTS = ["opensuse-leap", "sles"]
+
+
+def _pgdata(host):
+    """The default cluster's data directory: RPM layout on SUSE."""
+    if host.system_info.distribution.lower() in SUSE_DISTS:
+        return "/var/lib/pgsql/{}/data".format(MAJOR_VERSION)
+    return "/var/lib/postgresql/{}/main".format(MAJOR_VERSION)
+
+
+def _pg_service(host):
+    """postgresql-NN on SUSE, Debian's postgresql umbrella unit elsewhere."""
+    if host.system_info.distribution.lower() in SUSE_DISTS:
+        return "postgresql-{}".format(MAJOR_VERSION)
+    return "postgresql"
 
 # These tests exercise the real percona-pgbackrest package (installed by
 # pgbackrest/setup/tasks/main.yml, which also writes pgbackrest.conf and
@@ -100,24 +114,26 @@ def test_pgbackrest_restore_recovers_data(host):
     produce a backup set. Verified against this exact sequence in a local
     Docker container before this test was written.
     """
+    pgdata = _pgdata(host)
+    service = _pg_service(host)
     with host.sudo():
-        stop_result = host.run("systemctl stop postgresql")
+        stop_result = host.run("systemctl stop {}".format(service))
     assert stop_result.rc == 0, stop_result.stderr
 
     assert _wait_for_postgres_stopped(host, timeout=30), (
         "Postgres process(es) still running against {} 30s after "
-        "systemctl stop postgresql".format(PGDATA)
+        "systemctl stop {}".format(pgdata, service)
     )
 
     with host.sudo():
-        wipe_result = host.run("rm -rf {}/*".format(PGDATA))
+        wipe_result = host.run("rm -rf {}/*".format(pgdata))
     assert wipe_result.rc == 0, wipe_result.stderr
 
     restore_result = _pgbackrest(host, "--log-level-console=info restore")
     assert restore_result.rc == 0, restore_result.stderr
 
     with host.sudo():
-        start_result = host.run("systemctl start postgresql")
+        start_result = host.run("systemctl start {}".format(service))
     assert start_result.rc == 0, start_result.stderr
 
     assert _wait_for_postgres_ready(host, timeout=60), (

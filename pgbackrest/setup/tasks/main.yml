@@ -4,8 +4,54 @@
     major_version: "{{ lookup('env', 'VERSION').split('.')[0].split('-')[1] }}"
     cacheable: true
 
+# Debian and SUSE differ in the server's paths and service name: SUSE uses
+# the RPM layout (/var/lib/pgsql/NN/data, postgresql-NN, config in the data
+# directory).
+- name: Set the server's paths and service name
+  set_fact:
+    pg_data: "{{ ('/var/lib/pgsql/' ~ major_version ~ '/data') if ansible_os_family == 'Suse' else ('/var/lib/postgresql/' ~ major_version ~ '/main') }}"
+    pg_conf: "{{ ('/var/lib/pgsql/' ~ major_version ~ '/data/postgresql.conf') if ansible_os_family == 'Suse' else ('/etc/postgresql/' ~ major_version ~ '/main/postgresql.conf') }}"
+    pg_bin_dir: "{{ ('/usr/pgsql-' ~ major_version ~ '/bin') if ansible_os_family == 'Suse' else ('/usr/lib/postgresql/' ~ major_version ~ '/bin') }}"
+    pg_service: "{{ ('postgresql-' ~ major_version) if ansible_os_family == 'Suse' else 'postgresql' }}"
+
 - name: Configure repository
   include_tasks: ../../../../tasks/enable_repo.yml
+
+- name: Install Percona Server for PostgreSQL and the build tools (SUSE)
+  include_tasks: ../../../../tasks/prepare_setup_suse.yml
+  when: ansible_os_family == "Suse"
+
+# What test/test.py (pgBackRest 2.60+) needs to build and run the unit
+# tests with --vm=none --no-valgrind --no-coverage (no docs, no coverage)
+- name: Install what building and testing pgbackrest needs (SUSE)
+  community.general.zypper:
+    name: "{{ packages }}"
+    state: present
+    update_cache: yes
+  vars:
+    packages:
+      - meson
+      - ninja
+      - pkg-config
+      - libyaml-devel
+      - libxml2-devel
+      - liblz4-devel
+      - libzstd-devel
+      - libbz2-devel
+      - libssh2-devel
+      - python313-PyYAML
+      - python313-coverage
+      - rsync
+      - psmisc
+      - lz4
+      - zstd
+      - bzip2
+  when: ansible_os_family == "Suse"
+
+# Debian's packages create and start the default cluster; on SUSE do it here
+- name: Create and start the default cluster (SUSE)
+  include_tasks: ../../../../tasks/start_ppg_service_suse.yml
+  when: ansible_os_family == "Suse"
 
 - name: install additional packages for running tests with apt
   apt:
@@ -51,6 +97,7 @@
   delay: 10
   register: result
   until: result is not failed
+  when: ansible_os_family == "Debian"
 
 - name: install Percona Platform for PostgreSQL deb packages
   apt:
@@ -74,6 +121,7 @@
     - percona-postgresql-server-dev-all
   environment:
     PERCONA_TELEMETRY_URL: "https://check-dev.percona.com/v1/telemetry/GenericReport"
+  when: ansible_os_family == "Debian"
 
 - name: Clone pgbackrest sources
   become_user: postgres
@@ -90,11 +138,21 @@
     name: postgres
     groups: sudo
     append: yes
+  when: ansible_os_family == "Debian"
+
+# SUSE has no sudo group in its sudoers: give postgres sudo directly
+- name: Let postgres use sudo (SUSE)
+  copy:
+    dest: /etc/sudoers.d/postgres
+    content: "postgres ALL=(ALL) NOPASSWD: ALL\n"
+    mode: "0440"
+    validate: visudo -cf %s
+  when: ansible_os_family == "Suse"
 
 - name: Stop Postgres
   include_tasks: ../../../../tasks/start_postgres_with_diagnostics.yml
   vars:
-    svc_name: postgresql
+    svc_name: "{{ pg_service }}"
     svc_state: stopped
 - name: Ensure Apache is stopped and port 80 is free
   ansible.builtin.service:
@@ -103,12 +161,15 @@
   become: true
   ignore_errors: true
 
+# Debian only: on SUSE the data directory would end up under /home, where
+# SELinux (on by default on Leap 16) doesn't let postgresql run from
 - name: Set postgres user home directory to /home/postgres
   become: true
   ansible.builtin.user:
     name: postgres
     home: /home/postgres
     move_home: yes
+  when: ansible_os_family == "Debian"
 
 - name: Ensure /home/postgres exists
   become: true
@@ -118,6 +179,7 @@
     owner: postgres
     group: postgres
     mode: "0755"
+  when: ansible_os_family == "Debian"
 
 # move_home above relocates /var/lib/postgresql (postgres's original home,
 # which is also the parent of every cluster's data directory, create a symlink
@@ -128,6 +190,7 @@
     src: /home/postgres
     dest: /var/lib/postgresql
     state: link
+  when: ansible_os_family == "Debian"
 
 - name: Find process holding port 80
   ansible.builtin.shell: |
@@ -173,13 +236,16 @@
   become_user: postgres
   command: "{{ pgbackrest_test_py.stat.exists | ternary(test_py_cmd, test_pl_cmd) }}"
   vars:
+    suse_build_env:
+      PATH: "{{ pg_bin_dir }}:{{ ansible_env.PATH }}"
+      PKG_CONFIG_PATH: "/usr/pgsql-{{ major_version }}/lib/pkgconfig"
     test_py_cmd: >-
       pgbackrest/test/test.py --vm=none --vm-out --no-valgrind --no-coverage
       --module=common --module=protocol --module=config --module=storage
       --module=postgres --module=info --module=db --module=command
       --test-path=/tmp
     test_pl_cmd: >-
-      pgbackrest/test/test.pl --psql-bin=/usr/lib/postgresql/{{ major_version }}/bin
+      pgbackrest/test/test.pl --psql-bin={{ pg_bin_dir }}
       --no-valgrind --log-level-test-file=off --no-coverage-report
       --module=common --module=protocol --module=config --module=storage
       --module=postgres --module=build --module=info
@@ -187,6 +253,9 @@
       --vm-out --vm=none --no-coverage --test-path /tmp
   args:
     chdir: "/tmp"
+  # SUSE: libpq's pkg-config file and pg_config are in the server's own
+  # directories, not on the default paths (Debian keeps its environment)
+  environment: "{{ suse_build_env if ansible_os_family == 'Suse' else {} }}"
   ignore_errors: true
   register: regression
 
@@ -221,11 +290,19 @@
     update_cache: yes
   environment:
     PERCONA_TELEMETRY_URL: "https://check-dev.percona.com/v1/telemetry/GenericReport"
+  when: ansible_os_family == "Debian"
+
+- name: Install real percona-pgbackrest package (SUSE)
+  community.general.zypper:
+    name: percona-pgbackrest
+    state: latest
+    update_cache: yes
+  when: ansible_os_family == "Suse"
 
 - name: Start Postgres for the packaged pgbackrest functional test
   include_tasks: ../../../../tasks/start_postgres_with_diagnostics.yml
   vars:
-    svc_name: postgresql
+    svc_name: "{{ pg_service }}"
     svc_state: started
 
 - name: Create pgbackrest repo directory
@@ -252,23 +329,23 @@
       repo1-retention-full=2
 
       [test]
-      pg1-path=/var/lib/postgresql/{{ major_version }}/main
+      pg1-path={{ pg_data }}
       pg1-port=5432
 
 - name: Enable archive_mode for the packaged pgbackrest functional test
   lineinfile:
-    path: /etc/postgresql/{{ major_version }}/main/postgresql.conf
+    path: "{{ pg_conf }}"
     line: archive_mode = on
 
 - name: Set archive_command to the packaged pgbackrest binary
   lineinfile:
-    path: /etc/postgresql/{{ major_version }}/main/postgresql.conf
+    path: "{{ pg_conf }}"
     line: "archive_command = 'pgbackrest --stanza=test archive-push %p'"
 
 - name: Restart Postgres to pick up archive_mode
   include_tasks: ../../../../tasks/start_postgres_with_diagnostics.yml
   vars:
-    svc_name: postgresql
+    svc_name: "{{ pg_service }}"
     svc_state: restarted
 
 # stanza-create / backup / incremental backup / restore and all their
